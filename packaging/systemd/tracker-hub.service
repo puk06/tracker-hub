@@ -1,0 +1,16 @@
+[Unit]
+Description=Tracker Hub
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tracker-hub
+Restart=on-failure
+RestartSec=2
+
+# The daemon runs as the logged-in user and creates its sockets under
+# $XDG_RUNTIME_DIR/tracker-hub/. It never needs root.
+
+[Install]
+WantedBy=graphical-session.target

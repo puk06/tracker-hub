@@ -162,8 +162,7 @@ Both are `SOCK_STREAM` with length-prefixed protocol frames (see
 
 The core starts enabled backends from configuration and supervises them:
 
-- Restart with exponential backoff (1 s, 2 s, 4 s, capped at 30 s).
-- A backend that exits cleanly is not restarted unless configured.
+- Restart with exponential backoff (1 s, 2 s, 4 s, capped at 30 s).- A backend that exits cleanly is not restarted unless configured.
 - A backend that crashes marks all of its trackers disconnected.
 - Backend stderr is captured and attributed in the core log.
 
@@ -397,7 +396,6 @@ power_off_on_exit = false
 [backends.vut]
 enabled = true
 exec = "/usr/lib/tracker-hub/tracker-hub-vut"
-sdk_socket = "/tmp/vive_tracker.sock"
 restart = true
 
 [calibration]
@@ -407,6 +405,9 @@ motion_max = 1.0
 auto_load = true
 stale_timeout_ms = 1000
 ```
+
+An example systemd user unit is provided in
+`packaging/systemd/tracker-hub.service`.
 
 ### 9.2 State
 
