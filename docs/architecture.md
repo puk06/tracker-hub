@@ -461,6 +461,9 @@ The reference implementation uses Rust with `tokio` for socket I/O:
   state updates, poses, and calibration status to consumers.
 - **Backend control**: one `mpsc` channel per backend connection carries
   enable, power, pair, and identify requests.
+- **Calibration manager**: a reference ring buffer, one-shot and continuous
+  solvers, and persisted group state. The one-shot solver runs on
+  `spawn_blocking` so the async runtime stays responsive.
 - **Persistence**: state is written atomically (temporary file plus rename).
 
 The current phase uses a single registry lock and a bounded broadcast channel.
