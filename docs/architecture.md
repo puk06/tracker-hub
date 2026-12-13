@@ -392,7 +392,9 @@ diagnostics.
 
 ### 9.1 Configuration
 
-`$XDG_CONFIG_HOME/tracker-hub/config.toml`:
+`$XDG_CONFIG_HOME/tracker-hub/config.toml` is loaded automatically when the
+daemon starts without `--config`. A different file can be selected with
+`--config`.
 
 ```toml
 [hub]

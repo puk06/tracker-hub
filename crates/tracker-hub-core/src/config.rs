@@ -57,7 +57,12 @@ impl Config {
         runtime_dir_override: Option<PathBuf>,
         log_level_override: Option<String>,
     ) -> anyhow::Result<Self> {
-        let file = match config_path {
+        let config_path = match config_path {
+            Some(path) => Some(path.to_path_buf()),
+            None => default_config_file(),
+        };
+
+        let file = match &config_path {
             Some(path) => {
                 let text = std::fs::read_to_string(path)
                     .with_context(|| format!("reading config {}", path.display()))?;
@@ -100,6 +105,7 @@ impl Config {
             .unwrap_or_else(|| "info".to_string());
 
         let config_base = config_path
+            .as_deref()
             .and_then(|path| path.parent())
             .unwrap_or_else(|| Path::new("."));
 
@@ -186,6 +192,18 @@ fn default_config_dir() -> PathBuf {
         return PathBuf::from(home).join(".config").join("tracker-hub");
     }
     default_runtime_dir().join("config")
+}
+
+fn default_config_file() -> Option<PathBuf> {
+    let config_home = if let Some(dir) = env::var_os("XDG_CONFIG_HOME") {
+        PathBuf::from(dir)
+    } else {
+        let home = env::var_os("HOME")?;
+        PathBuf::from(home).join(".config")
+    };
+
+    let path = config_home.join("tracker-hub").join("config.toml");
+    path.is_file().then_some(path)
 }
 
 #[cfg(test)]

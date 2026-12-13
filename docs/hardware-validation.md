@@ -100,8 +100,12 @@ For a manual run:
 
 ```sh
 cd "/mnt/data/Programming Projects/tracker-hub"
-./target/release/tracker-hub --config ~/.config/tracker-hub/config.toml
+./target/release/tracker-hub
 ```
+
+If `--config` is omitted, the core reads
+`$XDG_CONFIG_HOME/tracker-hub/config.toml` automatically. Pass `--config` to
+use a different file.
 
 ## 3. Close VIVE Hub
 

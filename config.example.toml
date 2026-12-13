@@ -1,7 +1,8 @@
 # Example Tracker Hub configuration.
 #
-# Pass this file with:
-#   tracker-hub --config /path/to/config.toml
+# This file is loaded automatically from
+# $XDG_CONFIG_HOME/tracker-hub/config.toml when the daemon starts without
+# --config. Pass --config to select a different file.
 #
 # All fields are optional. Command-line arguments and environment variables
 # take precedence over this file.
