@@ -36,8 +36,20 @@ All four should be missing.
 
 ### Tracker Hub
 
+The easiest install is:
+
 ```sh
 cd "/mnt/data/Programming Projects/tracker-hub"
+./install.sh
+```
+
+This builds the release binaries and installs `tracker-hub`, `tracker-hubctl`,
+and `tracker-hub-gui` to `$HOME/.local/bin`, creates a default config, and
+enables/starts the systemd user service.
+
+For a manual build:
+
+```sh
 cargo build --release --workspace
 ```
 
@@ -45,6 +57,7 @@ Binaries:
 
 - `target/release/tracker-hub`
 - `target/release/tracker-hubctl`
+- `target/release/tracker-hub-gui`
 
 ### VUT backend
 
@@ -88,8 +101,8 @@ restart = true
 The core sets `TRACKER_HUB_BACKEND_SOCKET` for the child. The default
 consumer socket is `$XDG_RUNTIME_DIR/tracker-hub/consumer.sock`.
 
-If you installed the example systemd user unit, put the config in place and
-start it:
+`install.sh` creates this file and starts the service. If you prefer to manage
+it yourself:
 
 ```sh
 systemctl --user daemon-reload
@@ -99,7 +112,8 @@ systemctl --user enable --now tracker-hub.service
 For a manual run:
 
 ```sh
-cd "/mnt/data/Programming Projects/tracker-hub"
+tracker-hub
+# or, from the build tree:
 ./target/release/tracker-hub
 ```
 
@@ -167,6 +181,7 @@ tracker-hubctl dashboard
 
 - `j`/`k` or arrow keys: select a tracker
 - `h` / `l` / `r`: one-shot calibrate against the HMD / left / right controller
+- `C`: toggle continuous mode for the `h`/`l`/`r` keys
 - `t`: refine the offset with the last reference, keeping the previous rotation
 - `+` / `-`: change the calibration sample count (default 500)
 - `e`: enable or disable the selected tracker
@@ -178,13 +193,15 @@ tracker-hubctl dashboard
 The egui desktop GUI provides the same controls with a mouse:
 
 ```sh
-cargo build --release -p tracker-hub-gui
+tracker-hub-gui
+# or, from the build tree:
 ./target/release/tracker-hub-gui
 ```
 
-Use the **Samples** field to change the sample count. The GUI connects to the
-default consumer socket; pass `--socket` or `--runtime-dir` for a non-default
-Hub.
+Use the **Samples** field to change the sample count. Check **Continuous** to
+make the calibration buttons start continuous mode for a tracker attached to
+the reference. The GUI connects to the default consumer socket; pass `--socket`
+or `--runtime-dir` for a non-default Hub.
 
 The dashboard also shows the selected tracker's calibrated position, which is
 useful for identifying units and checking that the tracker moves with the

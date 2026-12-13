@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tracker Hub
+Comment=Tracker Hub dashboard
+Exec=sh -c 'exec "$HOME/.local/bin/tracker-hub-gui"'
+Terminal=false
+Categories=Utility;
+Keywords=tracker;WiVRn;VR;

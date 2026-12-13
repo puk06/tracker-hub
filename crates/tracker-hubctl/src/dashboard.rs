@@ -30,6 +30,7 @@ enum UiKey {
     Translate,
     SamplesUp,
     SamplesDown,
+    ToggleContinuous,
     Toggle,
     Cancel,
 }
@@ -93,6 +94,7 @@ struct State {
     reference: Option<ReferenceFrame>,
     last_reference: String,
     samples: u32,
+    continuous: bool,
     selected: usize,
     status: String,
 }
@@ -107,6 +109,7 @@ impl State {
             reference: None,
             last_reference: "hmd".to_string(),
             samples: 500,
+            continuous: false,
             selected: 0,
             status: "ready".to_string(),
         }
@@ -151,6 +154,18 @@ impl State {
             UiKey::SamplesDown => {
                 self.samples = self.samples.saturating_sub(100).max(50);
             }
+            UiKey::ToggleContinuous => {
+                self.continuous = !self.continuous;
+                self.status = format!(
+                    "continuous mode {}; h/l/r will start {}",
+                    if self.continuous { "on" } else { "off" },
+                    if self.continuous {
+                        "continuous calibration"
+                    } else {
+                        "one-shot calibration"
+                    }
+                );
+            }
             UiKey::Toggle => self.toggle_enabled(writer, sequence).await?,
             UiKey::Cancel => self.cancel_calibration(writer, sequence).await?,
         }
@@ -180,18 +195,33 @@ impl State {
             return Ok(());
         };
 
+        let mode = if mode == "one_shot" && self.continuous {
+            "continuous"
+        } else {
+            mode
+        };
+        let samples = if mode == "continuous" {
+            None
+        } else {
+            Some(self.samples)
+        };
+
         let request = Calibrate {
             group,
             tracker: id.clone(),
             reference: reference.to_string(),
             mode: mode.to_string(),
-            samples: Some(self.samples),
+            samples,
             reset: false,
         };
         send_cbor(writer, MessageType::CALIBRATE, sequence, &request).await?;
         self.last_reference = reference.to_string();
 
-        if mode == "translation_only" {
+        if mode == "continuous" {
+            self.status = format!(
+                "continuous calibration of {id} with {reference}: keep it attached and move; press c to stop"
+            );
+        } else if mode == "translation_only" {
             self.status = format!(
                 "refining the offset of {id} with {reference} ({} samples); the rotation from the previous calibration is kept",
                 self.samples
@@ -484,8 +514,13 @@ impl State {
         )?;
         writeln!(
             out,
-            "[t] refine offset (translation only)   [+/-] samples {}   [c] cancel   [j/k or up/down] select   [q] quit",
-            self.samples
+            "[t] refine offset (translation only)   [+/-] samples {}   [C] continuous: {}",
+            self.samples,
+            if self.continuous { "on" } else { "off" }
+        )?;
+        writeln!(
+            out,
+            "[c] cancel calibration   [j/k or up/down] select   [q] quit"
         )?;
         writeln!(out, "status: {}", self.status)?;
 
@@ -562,6 +597,7 @@ fn spawn_input(stop: Arc<AtomicBool>) -> Receiver<UiKey> {
                 KeyCode::Char('t') => Some(UiKey::Translate),
                 KeyCode::Char('+') | KeyCode::Char('=') => Some(UiKey::SamplesUp),
                 KeyCode::Char('-') | KeyCode::Char('_') => Some(UiKey::SamplesDown),
+                KeyCode::Char('C') => Some(UiKey::ToggleContinuous),
                 KeyCode::Char('e') => Some(UiKey::Toggle),
                 KeyCode::Char('c') => Some(UiKey::Cancel),
                 KeyCode::Up | KeyCode::Char('k') => Some(UiKey::Up),

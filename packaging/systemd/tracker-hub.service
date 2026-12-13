@@ -5,7 +5,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/tracker-hub
+ExecStart=%h/.local/bin/tracker-hub
 Restart=on-failure
 RestartSec=2
 

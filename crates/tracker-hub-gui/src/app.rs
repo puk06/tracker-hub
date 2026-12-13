@@ -19,6 +19,7 @@ pub struct TrackerHubApp {
     selected: usize,
     last_reference: String,
     samples: u32,
+    continuous: bool,
     status: String,
 }
 
@@ -38,6 +39,7 @@ impl TrackerHubApp {
             selected: 0,
             last_reference: "hmd".to_string(),
             samples: 500,
+            continuous: false,
             status: "ready".to_string(),
         }
     }
@@ -155,17 +157,17 @@ impl TrackerHubApp {
                 if ui.button("HMD  [h]").clicked()
                     && let Some(tracker) = &tracker
                 {
-                    self.calibrate(tracker, "hmd", "one_shot");
+                    self.start_reference(tracker, "hmd");
                 }
                 if ui.button("Left  [l]").clicked()
                     && let Some(tracker) = &tracker
                 {
-                    self.calibrate(tracker, "left_controller", "one_shot");
+                    self.start_reference(tracker, "left_controller");
                 }
                 if ui.button("Right  [r]").clicked()
                     && let Some(tracker) = &tracker
                 {
-                    self.calibrate(tracker, "right_controller", "one_shot");
+                    self.start_reference(tracker, "right_controller");
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -214,6 +216,10 @@ impl TrackerHubApp {
             );
             ui.label(RichText::new("(one-shot and refine)").color(MUTED));
         });
+        ui.checkbox(
+            &mut self.continuous,
+            "Continuous (tracker attached to the reference)",
+        );
 
         ui.add_space(6.0);
         ui.label(
@@ -222,6 +228,15 @@ impl TrackerHubApp {
             )
             .color(MUTED),
         );
+    }
+
+    fn start_reference(&mut self, tracker: &TrackerInfo, reference: &str) {
+        let mode = if self.continuous {
+            "continuous"
+        } else {
+            "one_shot"
+        };
+        self.calibrate(tracker, reference, mode);
     }
 
     fn calibrate(&mut self, tracker: &TrackerInfo, reference: &str, mode: &str) {
@@ -233,12 +248,21 @@ impl TrackerHubApp {
             tracker: tracker.id.clone(),
             reference: reference.to_string(),
             mode: mode.to_string(),
-            samples: Some(samples),
+            samples: if mode == "continuous" {
+                None
+            } else {
+                Some(samples)
+            },
         });
         self.last_reference = reference.to_string();
 
         let reference = reference_name(reference);
-        self.status = if mode == "translation_only" {
+        self.status = if mode == "continuous" {
+            format!(
+                "Continuous calibration for {} with {} (keep it attached and move; press c to stop)",
+                tracker.id, reference
+            )
+        } else if mode == "translation_only" {
             format!(
                 "Refining the offset of {} with {} (rotation kept, {samples} samples)",
                 tracker.id, reference
@@ -291,13 +315,13 @@ impl TrackerHubApp {
         }
 
         if ctx.input(|input| input.key_pressed(egui::Key::H)) {
-            self.calibrate(&tracker, "hmd", "one_shot");
+            self.start_reference(&tracker, "hmd");
         }
         if ctx.input(|input| input.key_pressed(egui::Key::L)) {
-            self.calibrate(&tracker, "left_controller", "one_shot");
+            self.start_reference(&tracker, "left_controller");
         }
         if ctx.input(|input| input.key_pressed(egui::Key::R)) {
-            self.calibrate(&tracker, "right_controller", "one_shot");
+            self.start_reference(&tracker, "right_controller");
         }
         if ctx.input(|input| input.key_pressed(egui::Key::T)) {
             let reference = self.last_reference.clone();

@@ -126,6 +126,34 @@ LH/SlimeVR ──────┼────────────────
 
 See [`docs/architecture.md`](docs/architecture.md) for the full picture.
 
+## Install (user-local)
+
+For a normal desktop install:
+
+```sh
+./install.sh
+```
+
+This builds the release binaries, installs `tracker-hub`, `tracker-hubctl`,
+and `tracker-hub-gui` to `$HOME/.local/bin`, creates a default
+`~/.config/tracker-hub/config.toml` if needed, installs the systemd user unit
+and a desktop entry, and enables/starts `tracker-hub.service`.
+
+Useful options:
+
+- `--no-build`: use the existing `target/release` binaries.
+- `--no-service`: install files without enabling or starting the service.
+- `--prefix DIR`: install under a different prefix.
+- `TRACKER_HUB_VUT_BACKEND=/path/to/tracker-hub-vut`: use this backend when
+  creating a new config.
+
+Uninstall:
+
+```sh
+./uninstall.sh           # keep config, calibrations, and saved state
+./uninstall.sh --purge   # remove those too
+```
+
 ## Quick start (development)
 
 ```sh
@@ -158,9 +186,10 @@ tracker-hubctl dashboard
 
 It shows live trackers, calibrated poses, and calibration progress. Use
 `j`/`k` or the arrow keys to select a tracker, `h`/`l`/`r` to calibrate
-against the HMD/left/right controller, `t` to refine only the offset with the
-last reference, `+`/`-` to change the sample count, `e` to enable or disable
-it, `c` to cancel a calibration, and `q` to quit.
+against the HMD/left/right controller, `C` to toggle continuous mode,
+`t` to refine only the offset with the last reference, `+`/`-` to change the
+sample count, `e` to enable or disable it, `c` to cancel a calibration, and
+`q` to quit.
 
 There is also a desktop GUI:
 
@@ -170,9 +199,10 @@ cargo run -p tracker-hub-gui
 
 It shows the tracker list, live pose and reference data, calibration progress,
 and the same actions as the TUI. The sample count is a numeric field; the
-default is 500. The GUI needs a graphical session (Wayland or X11) and connects
-to the same consumer socket. Pass `--socket` or `--runtime-dir` if the Hub uses
-a non-default path.
+default is 500. Check **Continuous** to make the HMD/left/right calibration
+buttons start continuous mode instead of one-shot. The GUI needs a graphical
+session (Wayland or X11) and connects to the same consumer socket. Pass
+`--socket` or `--runtime-dir` if the Hub uses a non-default path.
 
 Run the test suite with:
 
