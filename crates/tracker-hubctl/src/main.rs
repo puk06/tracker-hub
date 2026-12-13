@@ -1,0 +1,292 @@
+use anyhow::Context;
+use clap::{Parser, Subcommand};
+use std::env;
+use std::path::PathBuf;
+use std::time::Duration;
+use tokio::net::UnixStream;
+use tracker_hub_protocol::{
+    Calibrate, CalibrationStatus, ErrorPayload, Frame, Hello, MessageType, ProtocolRange,
+    SetEnabled, SetPower, SetRole, TrackerList, TrackerStateUpdate, Welcome, decode_cbor,
+    encode_cbor, read_frame, write_frame,
+};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "tracker-hubctl",
+    version,
+    about = "Tracker Hub command line client"
+)]
+struct Args {
+    /// Consumer socket path.
+    #[arg(long)]
+    socket: Option<PathBuf>,
+
+    /// Runtime directory containing consumer.sock.
+    #[arg(long)]
+    runtime_dir: Option<PathBuf>,
+
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Show the server and tracker summary.
+    Status,
+    /// List trackers.
+    List,
+    /// Enable or disable a tracker.
+    SetEnabled {
+        id: String,
+        #[arg(action = clap::ArgAction::Set)]
+        enabled: bool,
+    },
+    /// Set a tracker role.
+    SetRole { id: String, role: String },
+    /// Request a hardware power change.
+    SetPower { id: String, power: String },
+    /// Start a calibration.
+    Calibrate {
+        group: String,
+        tracker: String,
+        #[arg(long, default_value = "hmd")]
+        reference: String,
+        #[arg(long, default_value = "one_shot")]
+        mode: String,
+        #[arg(long)]
+        samples: Option<u32>,
+    },
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let args = Args::parse();
+    let socket = resolve_socket(&args);
+
+    let stream = UnixStream::connect(&socket)
+        .await
+        .with_context(|| format!("connecting to {}", socket.display()))?;
+    let (mut reader, mut writer) = stream.into_split();
+
+    let hello = Hello {
+        protocol: ProtocolRange::current(),
+        client: "tracker-hubctl".to_string(),
+        client_version: env!("CARGO_PKG_VERSION").to_string(),
+        slots: 0,
+        reference_space: "hmd_origin".to_string(),
+        clock: "monotonic".to_string(),
+        poses: false,
+        features: vec![],
+    };
+    let mut sequence = 0;
+    send_cbor(&mut writer, MessageType::HELLO, &mut sequence, &hello).await?;
+
+    let welcome: Welcome = decode_expected(&mut reader, MessageType::WELCOME).await?;
+    let trackers: TrackerList = decode_expected(&mut reader, MessageType::TRACKER_LIST).await?;
+
+    match args.command {
+        Command::Status => {
+            println!(
+                "Tracker Hub {} (protocol {}, session {})",
+                welcome.server_version, welcome.protocol, welcome.session_id
+            );
+            println!("trackers: {}", trackers.trackers.len());
+            print_trackers(&trackers);
+        }
+        Command::List => {
+            print_trackers(&trackers);
+        }
+        Command::SetEnabled { id, enabled } => {
+            let request = SetEnabled {
+                id: id.clone(),
+                enabled,
+            };
+            send_cbor(
+                &mut writer,
+                MessageType::SET_ENABLED,
+                &mut sequence,
+                &request,
+            )
+            .await?;
+            wait_for_state(&mut reader, &id).await?;
+        }
+        Command::SetRole { id, role } => {
+            let request = SetRole {
+                id: id.clone(),
+                role: role.clone(),
+            };
+            send_cbor(&mut writer, MessageType::SET_ROLE, &mut sequence, &request).await?;
+            wait_for_state(&mut reader, &id).await?;
+        }
+        Command::SetPower { id, power } => {
+            let request = SetPower {
+                id: id.clone(),
+                power,
+            };
+            send_cbor(&mut writer, MessageType::SET_POWER, &mut sequence, &request).await?;
+            match tokio::time::timeout(Duration::from_millis(500), read_frame(&mut reader)).await {
+                Ok(Ok(frame)) if frame.message_type == MessageType::ERROR => {
+                    let error: ErrorPayload = decode_cbor(&frame.payload)?;
+                    anyhow::bail!("{}: {}", error.code, error.message);
+                }
+                Ok(Ok(_)) => println!("power command sent for {id}"),
+                Ok(Err(e)) => return Err(e.into()),
+                Err(_) => println!("power command sent for {id}"),
+            }
+        }
+        Command::Calibrate {
+            group,
+            tracker,
+            reference,
+            mode,
+            samples,
+        } => {
+            let request = Calibrate {
+                group,
+                tracker,
+                reference,
+                mode,
+                samples,
+                reset: false,
+            };
+            send_cbor(&mut writer, MessageType::CALIBRATE, &mut sequence, &request).await?;
+            let status: CalibrationStatus =
+                decode_expected(&mut reader, MessageType::CALIBRATION_STATUS).await?;
+            println!(
+                "{}: {} ({:.0}%) {}",
+                status.group,
+                status.state,
+                status.progress * 100.0,
+                status.message
+            );
+        }
+    }
+
+    Ok(())
+}
+
+fn resolve_socket(args: &Args) -> PathBuf {
+    if let Some(socket) = &args.socket {
+        return socket.clone();
+    }
+    if let Ok(socket) = env::var("TRACKER_HUB_CONSUMER_SOCKET") {
+        return PathBuf::from(socket);
+    }
+
+    let runtime_dir = args
+        .runtime_dir
+        .clone()
+        .or_else(|| env::var_os("TRACKER_HUB_RUNTIME_DIR").map(PathBuf::from))
+        .or_else(|| {
+            env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("tracker-hub"))
+        })
+        .unwrap_or_else(|| {
+            let uid = unsafe { libc::getuid() };
+            env::temp_dir().join(format!("tracker-hub-{uid}"))
+        });
+
+    runtime_dir.join("consumer.sock")
+}
+
+fn print_trackers(list: &TrackerList) {
+    if list.trackers.is_empty() {
+        println!("no trackers");
+        return;
+    }
+
+    println!(
+        "{:>5}  {:<12}  {:<3}  {:<14}  {:<4}  {:<16}  ID",
+        "INDEX", "STATE", "ON", "ROLE", "BAT", "SOURCE"
+    );
+    for tracker in &list.trackers {
+        println!(
+            "{:>5}  {:<12}  {:<3}  {:<14}  {:<4}  {:<16}  {}",
+            tracker.index,
+            if tracker.connected {
+                "connected"
+            } else {
+                "disconnected"
+            },
+            if tracker.enabled { "yes" } else { "no" },
+            tracker.role,
+            tracker
+                .battery
+                .map(|battery| battery.to_string())
+                .unwrap_or_else(|| "-".to_string()),
+            tracker.source,
+            tracker.id
+        );
+    }
+}
+
+async fn send_cbor<W, T>(
+    writer: &mut W,
+    message_type: MessageType,
+    sequence: &mut u64,
+    value: &T,
+) -> anyhow::Result<()>
+where
+    W: tokio::io::AsyncWrite + Unpin,
+    T: serde::Serialize,
+{
+    let payload = encode_cbor(value)?;
+    write_frame(writer, &Frame::new(message_type, *sequence, payload)).await?;
+    *sequence += 1;
+    Ok(())
+}
+
+async fn decode_expected<T: serde::de::DeserializeOwned>(
+    reader: &mut tokio::net::unix::OwnedReadHalf,
+    expected: MessageType,
+) -> anyhow::Result<T> {
+    loop {
+        let frame = read_frame(reader).await?;
+        if frame.message_type == MessageType::ERROR {
+            let error: ErrorPayload = decode_cbor(&frame.payload)?;
+            anyhow::bail!("{}: {}", error.code, error.message);
+        }
+        if frame.message_type == expected {
+            return Ok(decode_cbor(&frame.payload)?);
+        }
+    }
+}
+
+async fn wait_for_state(
+    reader: &mut tokio::net::unix::OwnedReadHalf,
+    id: &str,
+) -> anyhow::Result<()> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            anyhow::bail!("timed out waiting for tracker state");
+        }
+
+        let frame = tokio::time::timeout(remaining, read_frame(reader)).await??;
+        match frame.message_type {
+            MessageType::ERROR => {
+                let error: ErrorPayload = decode_cbor(&frame.payload)?;
+                anyhow::bail!("{}: {}", error.code, error.message);
+            }
+            MessageType::TRACKER_STATE => {
+                let update: TrackerStateUpdate = decode_cbor(&frame.payload)?;
+                let matches = update
+                    .id
+                    .as_deref()
+                    .map(|value| value == id)
+                    .unwrap_or(true);
+                if matches {
+                    println!(
+                        "{}: connected={:?} enabled={:?} role={:?} battery={:?}",
+                        id, update.connected, update.enabled, update.role, update.battery
+                    );
+                    return Ok(());
+                }
+            }
+            MessageType::TRACKER_LIST => {
+                // Ignore unrelated refreshes.
+            }
+            _ => {}
+        }
+    }
+}

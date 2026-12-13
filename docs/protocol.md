@@ -137,8 +137,10 @@ pose.
 - `tracker_index`: session-local `u16` assigned by the core. It is stable for
   the lifetime of a consumer connection. Binary pose messages use this index
   instead of the string ID.
-- `backend_tracker_id`: backend-local integer. It is only meaningful to the
-  backend and the core during a connection.
+- `backend_tracker_id`: backend-local integer. It is unique within one
+  backend process across all of its sources, so binary pose messages do not
+  need to carry a source ID. A backend that aggregates several sources must
+  assign disjoint ID ranges.
 
 ### 5.4 Roles
 
@@ -230,10 +232,7 @@ A backend connects to `backend.sock`. The first frame from the backend must be
 | `0x0112` | `tracker_pose` | B → S | binary |
 | `0x0113` | `tracker_state` | B → S | CBOR |
 | `0x0114` | `tracker_removed` | B → S | CBOR |
-| `0x0120` | `set_enabled` | S → B | CBOR |
-| `0x0121` | `set_power` | S → B | CBOR |
-| `0x0122` | `pair` | S → B | CBOR |
-| `0x0123` | `identify` | S → B | CBOR |
+| `0x0120` | `backend_control` | S → B | CBOR |
 | `0x01F0` | `shutdown` | S → B | empty |
 
 ### 7.2 Handshake
@@ -485,13 +484,21 @@ and logs a warning. Backends should provide a serial whenever possible.
 ### 8.18 Backend control
 
 ```cddl
-{ "source": "vut:default", "backend_tracker_id": 3, "enabled": false }
-{ "source": "vut:default", "backend_tracker_id": 3, "power": "off" }
-{ "source": "vut:default", "backend_tracker_id": 3 }
-{ "source": "vut:default", "backend_tracker_id": 3, "duration_ms": 1000 }
+{
+  "source": "vut:default",
+  "backend_tracker_id": 3,
+  "enabled": false,      ; optional
+  "power": "off",        ; optional, on | off
+  "pair": true,          ; optional
+  "identify": 1000       ; optional, duration in ms
+}
 ```
 
-The last two are `pair` and `identify` respectively.
+At least one of `enabled`, `power`, `pair`, or `identify` must be present.
+The backend applies the fields it supports and ignores the rest. If the
+tracker does not support an operation, the backend may report an error or
+simply ignore it; the core exposes the capability list so clients can avoid
+unsupported requests.
 
 ## 9. Binary layouts
 

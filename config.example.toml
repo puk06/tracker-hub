@@ -1,0 +1,27 @@
+# Example Tracker Hub configuration.
+#
+# Pass this file with:
+#   tracker-hub --config /path/to/config.toml
+#
+# All fields are optional. Command-line arguments and environment variables
+# take precedence over this file.
+
+[hub]
+# Runtime directory for sockets. Defaults to
+# $XDG_RUNTIME_DIR/tracker-hub, or a per-uid temporary directory when
+# XDG_RUNTIME_DIR is not set.
+# runtime_dir = "/run/user/1000/tracker-hub"
+
+# Socket names. Relative paths are resolved under runtime_dir.
+# consumer_socket = "consumer.sock"
+# backend_socket = "backend.sock"
+
+# Persistent tracker preferences. Defaults to
+# $XDG_STATE_HOME/tracker-hub/state.json.
+# state_path = "/home/user/.local/state/tracker-hub/state.json"
+
+# Saved calibration transforms. Defaults to
+# $XDG_CONFIG_HOME/tracker-hub/calibrations.json.
+# calibrations_path = "/home/user/.config/tracker-hub/calibrations.json"
+
+log_level = "info"

@@ -1,0 +1,19 @@
+[package]
+name = "fake-backend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Synthetic Tracker Hub backend for development and tests"
+
+[[bin]]
+name = "fake-backend"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+libc.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracker-hub-protocol.workspace = true

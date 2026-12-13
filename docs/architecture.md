@@ -450,28 +450,22 @@ An example systemd user unit is provided in
 
 ## 10. Threading model
 
-The reference implementation will use Rust with `tokio` for socket I/O and a
-small number of dedicated tasks:
+The reference implementation uses Rust with `tokio` for socket I/O:
 
-- **Consumer listener**: accepts and authenticates consumers.
-- **Backend listener**: accepts and authenticates backends.
-- **Backend supervisor**: spawns, monitors, and restarts backends.
-- **Registry task**: serialises tracker state changes and assigns indices.
-- **Calibration task**: owns reference ring buffers and calibration state.
-- **Persistence task**: debounces writes of state and calibrations.
+- **Consumer listener**: accepts consumers and spawns one task per connection.
+- **Backend listener**: accepts backends and spawns one task per connection.
+- **Registry**: a `tokio::sync::RwLock` around the tracker map and index
+  assignments.
+- **Events**: a `tokio::sync::broadcast` channel distributes tracker lists,
+  state updates, poses, and calibration status to consumers.
+- **Backend control**: one `mpsc` channel per backend connection carries
+  enable, power, pair, and identify requests.
+- **Persistence**: state is written atomically (temporary file plus rename).
 
-Pose sampling should avoid a global lock on the hot path. The recommended
-pattern is:
-
-- Each backend connection task parses poses and sends them over an `mpsc`
-  channel to the registry task.
-- The registry task updates per-tracker `Arc<Mutex<TrackerRuntime>>` or
-  publishes snapshots through `arc-swap`.
-- Consumer output tasks read the latest snapshot and write `tracker_pose`
-  messages.
-
-For v1, a single `RwLock<Registry>` is acceptable if profiling shows no
-contention. The design should keep the door open for snapshots.
+The current phase uses a single registry lock and a bounded broadcast channel.
+Poses are dropped for a lagging consumer, which then receives a fresh tracker
+list. If profiling shows contention, the registry can publish snapshots
+through `arc-swap` and pose distribution can move to per-consumer channels.
 
 ## 11. Testing strategy
 

@@ -32,6 +32,8 @@ Acceptance:
 
 ## Phase 1: Core skeleton and fake backend
 
+**Status:** implemented.
+
 Deliverables:
 
 - `tracker-hub-protocol` crate: framing, CBOR control messages, binary poses.
@@ -173,9 +175,10 @@ Acceptance:
 
 ## Milestone checklist
 
-- [ ] Protocol 1.0 implemented in Rust and C++.
-- [ ] Core daemon with consumer and backend sockets.
-- [ ] Fake backend and mock consumer tests.
+- [x] Protocol 1.0 implemented in Rust.
+- [x] Core daemon with consumer and backend sockets.
+- [x] Fake backend and mock consumer tests.
+- [ ] Protocol 1.0 implemented in C++ for the WiVRn adapter.
 - [ ] WiVRn external tracker slots with identity transform.
 - [ ] VUT backend with real trackers.
 - [ ] One-shot calibration.

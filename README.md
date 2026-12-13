@@ -5,9 +5,24 @@ Tracker Hub is a modular tracker aggregation and calibration daemon for
 identity and state, and calibration groups, then exposes every tracker to
 WiVRn through one small, versioned protocol.
 
-> **Status: design phase.**
-> The documents in [`docs/`](docs/) define the architecture and the first
-> implementation milestone. No production code exists yet.
+> **Status: early implementation.**
+> Phase 1 is implemented: the Rust protocol crate, the core daemon, the
+> `tracker-hubctl` client, the fake backend, and an end-to-end test. The
+> VUT backend, the WiVRn adapter, and calibration are next. See
+> [`docs/roadmap.md`](docs/roadmap.md).
+
+| Area | Status |
+| --- | --- |
+| Protocol 1.0 (Rust) | Implemented: framing, CBOR control messages, binary poses |
+| Core daemon | Implemented: consumer/backend sockets, registry, persistent state |
+| `tracker-hubctl` | Implemented: list, status, enable, role, power, calibrate request |
+| Fake backend | Implemented: moving trackers, enable/power handling |
+| End-to-end test | Implemented: backend → core → consumer pose flow |
+| Backend supervision | Not yet; backends are started manually |
+| Calibration engine | Not yet; saved transforms are applied if present |
+| WiVRn adapter | Not yet |
+| VUT backend | Not yet |
+| xrizer patch | Not yet |
 
 ## Why this project exists
 
@@ -109,16 +124,47 @@ LH/SlimeVR ──────┼────────────────
 
 See [`docs/architecture.md`](docs/architecture.md) for the full picture.
 
-## Repository layout (planned)
+## Quick start (development)
+
+```sh
+cargo build
+
+# Terminal 1: start the daemon in a temporary runtime directory.
+XDG_STATE_HOME=/tmp/tracker-hub-state \
+XDG_CONFIG_HOME=/tmp/tracker-hub-config \
+cargo run -p tracker-hub-core -- --runtime-dir /tmp/tracker-hub
+
+# Terminal 2: start the synthetic backend.
+cargo run -p fake-backend -- --runtime-dir /tmp/tracker-hub --trackers 3
+
+# Terminal 3: inspect and control trackers.
+cargo run -p tracker-hubctl -- --runtime-dir /tmp/tracker-hub list
+cargo run -p tracker-hubctl -- --runtime-dir /tmp/tracker-hub set-role fake:default/FAKE001 left_foot
+cargo run -p tracker-hubctl -- --runtime-dir /tmp/tracker-hub set-enabled fake:default/FAKE000 false
+```
+
+The daemon creates `consumer.sock` and `backend.sock` under the runtime
+directory. State is written to `$XDG_STATE_HOME/tracker-hub/state.json`.
+A commented configuration file is available at
+[`config.example.toml`](config.example.toml).
+
+Run the test suite with:
+
+```sh
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+## Repository layout
 
 ```text
 tracker-hub/
 ├── Cargo.toml                 # workspace
 ├── crates/
-│   ├── tracker-hub-core/      # daemon: registry, calibration, IPC, state
-│   ├── tracker-hub-protocol/  # shared wire types and framing
-│   ├── tracker-hub-client/    # consumer/backend client helpers
-│   └── tracker-hubctl/        # CLI/TUI
+│   ├── tracker-hub-core/      # implemented: daemon, registry, sockets, state
+│   ├── tracker-hub-protocol/  # implemented: framing, CBOR messages, poses
+│   ├── tracker-hub-client/    # planned: reusable consumer/backend helpers
+│   └── tracker-hubctl/        # implemented: CLI
 ├── backends/
 │   └── vut/                   # separate project; links the HTC SDK
 ├── docs/
