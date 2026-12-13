@@ -19,6 +19,7 @@ pub struct TrackerHubApp {
     selected: usize,
     last_reference: String,
     samples: u32,
+    saved_samples: u32,
     continuous: bool,
     status: String,
 }
@@ -33,12 +34,14 @@ impl TrackerHubApp {
 
         let client = Client::start(socket);
         let state = client.state();
+        let samples = crate::settings::load_samples();
         Self {
             client,
             state,
             selected: 0,
             last_reference: "hmd".to_string(),
-            samples: 500,
+            samples,
+            saved_samples: samples,
             continuous: false,
             status: "ready".to_string(),
         }
@@ -365,11 +368,21 @@ impl eframe::App for TrackerHubApp {
             self.selected = state.trackers.len().saturating_sub(1);
         }
 
+        if self.samples != self.saved_samples {
+            self.samples = self.samples.clamp(50, 5000);
+            self.saved_samples = self.samples;
+            crate::settings::save_samples(self.samples);
+        }
+
         self.header(ctx, &state);
         self.footer(ctx, &state);
         self.trackers(ctx, &state);
         self.details(ctx, &state);
         self.handle_keys(ctx, &state);
+    }
+
+    fn save(&mut self, _storage: &mut dyn eframe::Storage) {
+        crate::settings::save_samples(self.samples);
     }
 }
 

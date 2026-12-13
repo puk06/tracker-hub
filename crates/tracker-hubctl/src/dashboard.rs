@@ -108,7 +108,7 @@ impl State {
             calibrations: BTreeMap::new(),
             reference: None,
             last_reference: "hmd".to_string(),
-            samples: 500,
+            samples: crate::settings::load_samples(),
             continuous: false,
             selected: 0,
             status: "ready".to_string(),
@@ -150,9 +150,11 @@ impl State {
             }
             UiKey::SamplesUp => {
                 self.samples = (self.samples + 100).min(5000);
+                crate::settings::save_samples(self.samples);
             }
             UiKey::SamplesDown => {
                 self.samples = self.samples.saturating_sub(100).max(50);
+                crate::settings::save_samples(self.samples);
             }
             UiKey::ToggleContinuous => {
                 self.continuous = !self.continuous;

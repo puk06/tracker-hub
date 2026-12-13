@@ -199,10 +199,12 @@ cargo run -p tracker-hub-gui
 
 It shows the tracker list, live pose and reference data, calibration progress,
 and the same actions as the TUI. The sample count is a numeric field; the
-default is 500. Check **Continuous** to make the HMD/left/right calibration
-buttons start continuous mode instead of one-shot. The GUI needs a graphical
-session (Wayland or X11) and connects to the same consumer socket. Pass
-`--socket` or `--runtime-dir` if the Hub uses a non-default path.
+default is 1500. The value is shared by the GUI, TUI, and CLI and saved in
+`~/.config/tracker-hub/samples`. Check **Continuous** to make the
+HMD/left/right calibration buttons start continuous mode instead of one-shot.
+The GUI needs a graphical session (Wayland or X11) and connects to the same
+consumer socket. Pass `--socket` or `--runtime-dir` if the Hub uses a
+non-default path.
 
 Run the test suite with:
 

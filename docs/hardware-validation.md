@@ -183,7 +183,10 @@ tracker-hubctl dashboard
 - `h` / `l` / `r`: one-shot calibrate against the HMD / left / right controller
 - `C`: toggle continuous mode for the `h`/`l`/`r` keys
 - `t`: refine the offset with the last reference, keeping the previous rotation
-- `+` / `-`: change the calibration sample count (default 500)
+- `+` / `-`: change the calibration sample count (default 1500)
+
+The sample count is shared by the GUI, TUI, and CLI. It is saved in
+`~/.config/tracker-hub/samples`; the first run uses 1500.
 - `e`: enable or disable the selected tracker
 - `c`: cancel the selected tracker's calibration
 - `q`: quit

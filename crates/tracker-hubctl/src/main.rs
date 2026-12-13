@@ -12,6 +12,7 @@ use tracker_hub_protocol::{
 };
 
 mod dashboard;
+mod settings;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -222,6 +223,14 @@ async fn main() -> anyhow::Result<()> {
             mode,
             samples,
         } => {
+            let samples = match samples {
+                Some(value) => {
+                    let value = value.clamp(50, 5000);
+                    settings::save_samples(value);
+                    Some(value)
+                }
+                None => Some(settings::load_samples()),
+            };
             let request = Calibrate {
                 group,
                 tracker,

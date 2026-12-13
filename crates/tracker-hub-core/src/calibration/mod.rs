@@ -109,7 +109,7 @@ impl Default for GroupCalibration {
             reference: ReferenceDevice::Hmd,
             calibration_tracker: String::new(),
             samples: Vec::new(),
-            required_samples: 500,
+            required_samples: 1500,
             started_at: None,
             deviation_m: 0.0,
             deviation_deg: 0.0,
@@ -268,7 +268,7 @@ impl CalibrationManager {
             "one_shot" => {
                 group.mode = CalibrationMode::OneShot;
                 group.state = CalibrationState::Calibrating;
-                group.required_samples = request.samples.unwrap_or(500).clamp(50, 5000) as usize;
+                group.required_samples = request.samples.unwrap_or(1500).clamp(50, 5000) as usize;
                 group.deviation_m = 0.0;
                 group.deviation_deg = 0.0;
                 group.message =
@@ -303,7 +303,7 @@ impl CalibrationManager {
 
                 group.mode = CalibrationMode::TranslationOnly;
                 group.state = CalibrationState::Calibrating;
-                group.required_samples = request.samples.unwrap_or(500).clamp(50, 5000) as usize;
+                group.required_samples = request.samples.unwrap_or(1500).clamp(50, 5000) as usize;
                 group.deviation_m = 0.0;
                 group.deviation_deg = 0.0;
                 group.message =
@@ -1001,6 +1001,28 @@ mod tests {
         let transform = manager.transform("test:default").await.unwrap();
         assert!(transform.position_distance(&moved) < 0.01);
         assert!(transform.angle_to(&moved) < 0.5);
+    }
+
+    #[tokio::test]
+    async fn default_sample_count_is_1500() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = CalibrationManager::load(&dir.path().join("calibrations.json"))
+            .await
+            .unwrap();
+
+        let status = manager
+            .start(Calibrate {
+                group: "test:default".to_string(),
+                tracker: "test:default/T".to_string(),
+                reference: "hmd".to_string(),
+                mode: "one_shot".to_string(),
+                samples: None,
+                reset: true,
+            })
+            .await;
+
+        assert_eq!(status.state, "calibrating");
+        assert_eq!(status.required, 1500);
     }
 
     #[tokio::test]

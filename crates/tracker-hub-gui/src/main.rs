@@ -1,5 +1,6 @@
 mod app;
 mod client;
+mod settings;
 
 use clap::Parser;
 use std::path::PathBuf;
