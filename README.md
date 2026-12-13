@@ -15,7 +15,7 @@ WiVRn through one small, versioned protocol.
 | --- | --- |
 | Protocol 1.0 (Rust) | Implemented: framing, CBOR control messages, binary poses |
 | Core daemon | Implemented: consumer/backend sockets, registry, persistent state |
-| `tracker-hubctl` | Implemented: list, status, enable, role, power, calibrate request |
+| `tracker-hubctl` | Implemented: list, status, dashboard, poses, enable, role, power, calibrate request |
 | Fake backend | Implemented: moving trackers, enable/power handling |
 | End-to-end test | Implemented: backend → core → consumer pose flow |
 | WiVRn adapter | Implemented in the local WiVRn fork; validated against the fake backend, pending real-headset testing |
@@ -148,6 +148,17 @@ The daemon creates `consumer.sock` and `backend.sock` under the runtime
 directory. State is written to `$XDG_STATE_HOME/tracker-hub/state.json`.
 A commented configuration file is available at
 [`config.example.toml`](config.example.toml).
+
+For interactive use, open the terminal dashboard:
+
+```sh
+tracker-hubctl dashboard
+```
+
+It shows live trackers, calibrated poses, and calibration progress. Use
+`j`/`k` or the arrow keys to select a tracker, `h`/`l`/`r` to calibrate
+against the HMD/left/right controller, `e` to enable or disable it, `c` to
+cancel a calibration, and `q` to quit.
 
 Run the test suite with:
 

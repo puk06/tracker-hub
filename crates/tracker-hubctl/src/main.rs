@@ -11,6 +11,8 @@ use tracker_hub_protocol::{
     decode_cbor, encode_cbor, read_frame, write_frame,
 };
 
+mod dashboard;
+
 #[derive(Debug, Parser)]
 #[command(
     name = "tracker-hubctl",
@@ -55,6 +57,8 @@ enum Command {
         #[arg(long, default_value_t = 1000)]
         interval_ms: u64,
     },
+    /// Open the interactive terminal dashboard.
+    Dashboard,
     /// Start a calibration.
     Calibrate {
         group: String,
@@ -82,7 +86,7 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("connecting to {}", socket.display()))?;
     let (mut reader, mut writer) = stream.into_split();
 
-    let wants_poses = matches!(&args.command, Command::Poses { .. });
+    let wants_poses = matches!(&args.command, Command::Poses { .. } | Command::Dashboard);
     let hello = Hello {
         protocol: ProtocolRange::current(),
         client: "tracker-hubctl".to_string(),
@@ -196,6 +200,9 @@ async fn main() -> anyhow::Result<()> {
                     }
                 }
             }
+        }
+        Command::Dashboard => {
+            dashboard::run(welcome, trackers, reader, writer).await?;
         }
         Command::Calibrate {
             group,
@@ -338,7 +345,7 @@ fn print_trackers(list: &TrackerList) {
     }
 }
 
-async fn send_cbor<W, T>(
+pub(crate) async fn send_cbor<W, T>(
     writer: &mut W,
     message_type: MessageType,
     sequence: &mut u64,

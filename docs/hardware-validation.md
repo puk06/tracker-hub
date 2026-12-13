@@ -157,6 +157,24 @@ Expected:
 If the VUT backend failed to start, the core log shows the SDK error and the
 retry backoff. Check that VIVE Hub is closed and the dongle is connected.
 
+### Dashboard
+
+For everyday use, the terminal dashboard avoids typing commands:
+
+```sh
+tracker-hubctl dashboard
+```
+
+- `j`/`k` or arrow keys: select a tracker
+- `h` / `l` / `r`: one-shot calibrate against the HMD / left / right controller
+- `e`: enable or disable the selected tracker
+- `c`: cancel the selected tracker's calibration
+- `q`: quit
+
+The dashboard also shows the selected tracker's calibrated position, which is
+useful for identifying units and checking that the tracker moves with the
+reference device.
+
 ### Identifying a tracker
 
 The serial numbers are not printed on the hardware. To find which tracker is
