@@ -278,7 +278,8 @@ device and corrects the group transform slowly.
 - Current group transform `T`.
 - Calibration tracker pose `B` in the native frame.
 - Reference device pose `A` in the reference frame.
-- Velocities of both devices.
+- Velocities are not yet used for gating; Phase 4 relies on the correction
+  magnitude and a small blend factor.
 
 ### 7.2 Update
 
@@ -310,6 +311,10 @@ technologies predict motion differently. MoToC uses thresholds around:
 
 - linear speed below 0.25 m/s,
 - angular speed below 16°/s.
+
+Phase 4 uses the correction magnitude and a small blend factor (`0.02`) to
+avoid overcorrection. Explicit per-frame velocity gating is future work and is
+a tuning item for real hardware.
 
 The exact thresholds are configuration values. When exceeded, hold the
 current transform and report "moving too fast" in the calibration status.
