@@ -168,9 +168,23 @@ tracker-hubctl dashboard
 - `j`/`k` or arrow keys: select a tracker
 - `h` / `l` / `r`: one-shot calibrate against the HMD / left / right controller
 - `t`: refine the offset with the last reference, keeping the previous rotation
+- `+` / `-`: change the calibration sample count (default 500)
 - `e`: enable or disable the selected tracker
 - `c`: cancel the selected tracker's calibration
 - `q`: quit
+
+### Desktop GUI
+
+The egui desktop GUI provides the same controls with a mouse:
+
+```sh
+cargo build --release -p tracker-hub-gui
+./target/release/tracker-hub-gui
+```
+
+Use the **Samples** field to change the sample count. The GUI connects to the
+default consumer socket; pass `--socket` or `--runtime-dir` for a non-default
+Hub.
 
 The dashboard also shows the selected tracker's calibrated position, which is
 useful for identifying units and checking that the tracker moves with the

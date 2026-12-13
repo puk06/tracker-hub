@@ -4,6 +4,7 @@ members = [
     "crates/tracker-hub-protocol",
     "crates/tracker-hub-core",
     "crates/tracker-hubctl",
+    "crates/tracker-hub-gui",
     "tools/fake-backend",
 ]
 
@@ -18,6 +19,7 @@ anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 ciborium = "0.2"
 crossterm = "0.29"
+eframe = "0.31"
 glam = "0.33"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }

@@ -28,6 +28,8 @@ enum UiKey {
     Left,
     Right,
     Translate,
+    SamplesUp,
+    SamplesDown,
     Toggle,
     Cancel,
 }
@@ -90,6 +92,7 @@ struct State {
     calibrations: BTreeMap<String, CalibrationStatus>,
     reference: Option<ReferenceFrame>,
     last_reference: String,
+    samples: u32,
     selected: usize,
     status: String,
 }
@@ -103,6 +106,7 @@ impl State {
             calibrations: BTreeMap::new(),
             reference: None,
             last_reference: "hmd".to_string(),
+            samples: 500,
             selected: 0,
             status: "ready".to_string(),
         }
@@ -141,6 +145,12 @@ impl State {
                 self.start_calibration(&reference, "translation_only", writer, sequence)
                     .await?
             }
+            UiKey::SamplesUp => {
+                self.samples = (self.samples + 100).min(5000);
+            }
+            UiKey::SamplesDown => {
+                self.samples = self.samples.saturating_sub(100).max(50);
+            }
             UiKey::Toggle => self.toggle_enabled(writer, sequence).await?,
             UiKey::Cancel => self.cancel_calibration(writer, sequence).await?,
         }
@@ -175,7 +185,7 @@ impl State {
             tracker: id.clone(),
             reference: reference.to_string(),
             mode: mode.to_string(),
-            samples: None,
+            samples: Some(self.samples),
             reset: false,
         };
         send_cbor(writer, MessageType::CALIBRATE, sequence, &request).await?;
@@ -183,11 +193,13 @@ impl State {
 
         if mode == "translation_only" {
             self.status = format!(
-                "refining the offset of {id} with {reference}; the rotation from the previous calibration is kept"
+                "refining the offset of {id} with {reference} ({} samples); the rotation from the previous calibration is kept",
+                self.samples
             );
         } else {
             self.status = format!(
-                "calibrating {id} against {reference}: hold the tracker and the reference together"
+                "calibrating {id} against {reference} ({} samples): hold the tracker and the reference together",
+                self.samples
             );
         }
         Ok(())
@@ -472,7 +484,8 @@ impl State {
         )?;
         writeln!(
             out,
-            "[t] refine offset (translation only)   [c] cancel calibration   [j/k or up/down] select   [q] quit"
+            "[t] refine offset (translation only)   [+/-] samples {}   [c] cancel   [j/k or up/down] select   [q] quit",
+            self.samples
         )?;
         writeln!(out, "status: {}", self.status)?;
 
@@ -547,6 +560,8 @@ fn spawn_input(stop: Arc<AtomicBool>) -> Receiver<UiKey> {
                 KeyCode::Char('l') => Some(UiKey::Left),
                 KeyCode::Char('r') => Some(UiKey::Right),
                 KeyCode::Char('t') => Some(UiKey::Translate),
+                KeyCode::Char('+') | KeyCode::Char('=') => Some(UiKey::SamplesUp),
+                KeyCode::Char('-') | KeyCode::Char('_') => Some(UiKey::SamplesDown),
                 KeyCode::Char('e') => Some(UiKey::Toggle),
                 KeyCode::Char('c') => Some(UiKey::Cancel),
                 KeyCode::Up | KeyCode::Char('k') => Some(UiKey::Up),

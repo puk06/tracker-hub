@@ -16,6 +16,7 @@ WiVRn through one small, versioned protocol.
 | Protocol 1.0 (Rust) | Implemented: framing, CBOR control messages, binary poses |
 | Core daemon | Implemented: consumer/backend sockets, registry, persistent state |
 | `tracker-hubctl` | Implemented: list, status, dashboard, poses, enable, role, power, calibrate request |
+| `tracker-hub-gui` | Implemented: egui desktop dashboard with live poses, calibration controls, and sample count |
 | Fake backend | Implemented: moving trackers, enable/power handling |
 | End-to-end test | Implemented: backend → core → consumer pose flow |
 | WiVRn adapter | Implemented in the local WiVRn fork; validated against the fake backend, pending real-headset testing |
@@ -158,8 +159,20 @@ tracker-hubctl dashboard
 It shows live trackers, calibrated poses, and calibration progress. Use
 `j`/`k` or the arrow keys to select a tracker, `h`/`l`/`r` to calibrate
 against the HMD/left/right controller, `t` to refine only the offset with the
-last reference, `e` to enable or disable it, `c` to cancel a calibration, and
-`q` to quit.
+last reference, `+`/`-` to change the sample count, `e` to enable or disable
+it, `c` to cancel a calibration, and `q` to quit.
+
+There is also a desktop GUI:
+
+```sh
+cargo run -p tracker-hub-gui
+```
+
+It shows the tracker list, live pose and reference data, calibration progress,
+and the same actions as the TUI. The sample count is a numeric field; the
+default is 500. The GUI needs a graphical session (Wayland or X11) and connects
+to the same consumer socket. Pass `--socket` or `--runtime-dir` if the Hub uses
+a non-default path.
 
 Run the test suite with:
 
