@@ -1,8 +1,8 @@
 # Tracker Hub 全体像
 
 > これは日本語の学習用ガイドです。正式な設計資料は英語の
-> [`architecture.md`](architecture.md)、[`protocol.md`](protocol.md)、
-> [`calibration.md`](calibration.md) を参照してください。
+> [`architecture.md`](docs/architecture.md)、[`protocol.md`](docs/protocol.md)、
+> [`calibration.md`](docs/calibration.md) を参照してください。
 
 ## 目次
 
@@ -464,10 +464,10 @@ TUI の主なキー:
 
 ## 参考
 
-- [`architecture.md`](architecture.md)
-- [`protocol.md`](protocol.md)
-- [`calibration.md`](calibration.md)
-- [`wivrn-integration.md`](wivrn-integration.md)
-- [`vut-backend.md`](vut-backend.md)
-- [`xrizer-integration.md`](xrizer-integration.md)
-- [`hardware-validation.md`](hardware-validation.md)
+- [`architecture.md`](docs/architecture.md)
+- [`protocol.md`](docs/protocol.md)
+- [`calibration.md`](docs/calibration.md)
+- [`wivrn-integration.md`](docs/wivrn-integration.md)
+- [`vut-backend.md`](docs/vut-backend.md)
+- [`xrizer-integration.md`](docs/xrizer-integration.md)
+- [`hardware-validation.md`](docs/hardware-validation.md)

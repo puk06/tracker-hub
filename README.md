@@ -295,8 +295,7 @@ only.
 
 ## Design documents
 
-- [`docs/overview.ja.md`](docs/overview.ja.md) — Japanese overview and study
-  guide.
+- [`overview.ja.md`](overview.ja.md) — Japanese overview and study guide.
 - [`docs/architecture.md`](docs/architecture.md) — components, data model,
   lifecycle, failure handling.
 - [`docs/protocol.md`](docs/protocol.md) — wire protocol for consumers and
