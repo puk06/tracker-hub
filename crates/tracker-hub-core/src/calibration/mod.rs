@@ -710,7 +710,13 @@ mod tests {
             .to_pose(ORIENTATION_VALID | POSITION_VALID | ORIENTATION_TRACKED | POSITION_TRACKED)
     }
 
-    async fn feed(manager: &CalibrationManager, count: usize, truth: Transform, time_offset: i64) {
+    async fn feed(
+        manager: &CalibrationManager,
+        count: usize,
+        truth: Transform,
+        time_offset: i64,
+        reference_device: ReferenceDevice,
+    ) {
         for i in 0..count {
             let tracker = tracker_pose(i);
             let reference = truth.compose(&tracker);
@@ -718,12 +724,22 @@ mod tests {
 
             let mut frame = ReferenceFrame {
                 time_ns,
-                flags: REFERENCE_FLAG_HMD | REFERENCE_FLAG_LEFT | REFERENCE_FLAG_RIGHT,
                 ..Default::default()
             };
-            frame.hmd = pose(reference);
-            frame.left = pose(reference);
-            frame.right = pose(reference);
+            match reference_device {
+                ReferenceDevice::Hmd => {
+                    frame.flags |= REFERENCE_FLAG_HMD;
+                    frame.hmd = pose(reference);
+                }
+                ReferenceDevice::LeftController => {
+                    frame.flags |= REFERENCE_FLAG_LEFT;
+                    frame.left = pose(reference);
+                }
+                ReferenceDevice::RightController => {
+                    frame.flags |= REFERENCE_FLAG_RIGHT;
+                    frame.right = pose(reference);
+                }
+            }
             manager.on_reference_frame(frame).await;
 
             manager
@@ -750,7 +766,7 @@ mod tests {
             .await;
         assert_eq!(start.state, "calibrating");
 
-        feed(&manager, 200, truth(), 0).await;
+        feed(&manager, 200, truth(), 0, ReferenceDevice::Hmd).await;
 
         let status = manager.status("test:default").await.unwrap();
         assert_eq!(status.state, "calibrated", "{status:?}");
@@ -769,6 +785,38 @@ mod tests {
 
         // Keep the temporary directory alive.
         tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+
+    #[tokio::test]
+    async fn one_shot_with_left_controller() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = CalibrationManager::load(&dir.path().join("calibrations.json"))
+            .await
+            .unwrap();
+
+        let start = manager
+            .start(Calibrate {
+                group: "test:default".to_string(),
+                tracker: "test:default/T".to_string(),
+                reference: "left_controller".to_string(),
+                mode: "one_shot".to_string(),
+                samples: Some(200),
+                reset: true,
+            })
+            .await;
+        assert_eq!(start.state, "calibrating");
+
+        feed(&manager, 200, truth(), 0, ReferenceDevice::LeftController).await;
+
+        let status = manager.status("test:default").await.unwrap();
+        assert_eq!(status.state, "calibrated", "{status:?}");
+        assert!(status.deviation_m < 0.05, "{status:?}");
+
+        let applied = manager
+            .apply_pose("test:default", &pose(tracker_pose(10)))
+            .await;
+        let expected = truth().compose(&tracker_pose(10));
+        assert!(Transform::from_pose(&applied).deviation(&expected).0 < 0.05);
     }
 
     #[tokio::test]
@@ -794,7 +842,7 @@ mod tests {
                 reset: true,
             })
             .await;
-        feed(&manager, 200, wrong, 0).await;
+        feed(&manager, 200, wrong, 0, ReferenceDevice::Hmd).await;
 
         let initial = manager.transform("test:default").await.unwrap();
         let initial_error = initial.deviation(&truth()).0;
@@ -812,7 +860,7 @@ mod tests {
             .await;
         assert_eq!(status.state, "calibrating", "{status:?}");
 
-        feed(&manager, 500, truth(), 10_000_000_000).await;
+        feed(&manager, 500, truth(), 10_000_000_000, ReferenceDevice::Hmd).await;
 
         let updated = manager.transform("test:default").await.unwrap();
         assert!(

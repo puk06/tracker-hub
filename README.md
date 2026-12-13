@@ -167,6 +167,14 @@ tracker-hubctl calibrate vut:default vut:default/<serial> \
 tracker-hubctl status
 ```
 
+The reference device can be `hmd`, `left_controller`/`left`, or
+`right_controller`/`right`:
+
+```sh
+tracker-hubctl calibrate vut:default vut:default/<serial> \
+  --reference left_controller --mode one_shot
+```
+
 For a tracker firmly attached to the HMD, use `--mode continuous` after a
 one-shot calibration. The calibration is saved to
 `$XDG_CONFIG_HOME/tracker-hub/calibrations.json` and re-applied when the Hub

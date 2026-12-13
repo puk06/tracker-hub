@@ -449,11 +449,17 @@ Document this clearly in the UI. Do not claim millimetre accuracy.
 
 ```sh
 tracker-hubctl status
-tracker-hubctl calibrate \
-  --group vut:default \
-  --tracker vut:default/ABC123 \
-  --reference hmd \
-  --mode one_shot
+tracker-hubctl calibrate vut:default vut:default/ABC123 \
+  --reference hmd --mode one_shot
+```
+
+The reference can be `hmd`, `left_controller`/`left`, or
+`right_controller`/`right`. For a left-controller calibration, hold the
+tracker against the left controller's grip pose:
+
+```sh
+tracker-hubctl calibrate vut:default vut:default/ABC123 \
+  --reference left_controller --mode one_shot
 ```
 
 The CLI/TUI should:

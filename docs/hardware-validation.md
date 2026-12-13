@@ -163,6 +163,18 @@ tracker-hubctl calibrate vut:default vut:default/<serial> \
   --reference hmd --mode one_shot
 ```
 
+The reference can be the HMD or a controller:
+
+```sh
+# Left controller: hold the tracker against the left controller grip
+tracker-hubctl calibrate vut:default vut:default/<serial> \
+  --reference left_controller --mode one_shot
+
+# Right controller
+tracker-hubctl calibrate vut:default vut:default/<serial> \
+  --reference right_controller --mode one_shot
+```
+
 The command prints progress and the final deviation. Then:
 
 ```sh

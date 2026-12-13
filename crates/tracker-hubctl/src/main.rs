@@ -49,11 +49,15 @@ enum Command {
     Calibrate {
         group: String,
         tracker: String,
-        #[arg(long, default_value = "hmd")]
+        #[arg(
+            long,
+            default_value = "hmd",
+            help = "Reference device: hmd, left_controller (left), or right_controller (right)"
+        )]
         reference: String,
-        #[arg(long, default_value = "one_shot")]
+        #[arg(long, default_value = "one_shot", help = "one_shot or continuous")]
         mode: String,
-        #[arg(long)]
+        #[arg(long, help = "Number of samples for one-shot calibration")]
         samples: Option<u32>,
     },
 }
