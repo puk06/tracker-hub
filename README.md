@@ -221,6 +221,8 @@ only.
 - [`docs/xrizer-integration.md`](docs/xrizer-integration.md) — local xrizer
   changes for hotplug and roles.
 - [`docs/roadmap.md`](docs/roadmap.md) — phased implementation plan.
+- [`docs/hardware-validation.md`](docs/hardware-validation.md) — full-stack
+  hardware test checklist.
 - [`docs/decisions.md`](docs/decisions.md) — accepted architecture decisions.
 
 ## Design principles

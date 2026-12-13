@@ -155,7 +155,6 @@ Acceptance:
 ## Backend supervision
 
 **Status:** implemented.
-
 Deliverables:
 
 - `[backends.<name>]` configuration with `enabled`, `exec`, `args`, and
@@ -174,6 +173,12 @@ Acceptance:
 - A killed backend restarts and its trackers reconnect.
 - Stopping the core stops all supervised backends.
 - A backend that cannot start is retried with backoff and logged.
+
+## Hardware validation
+
+**Status:** checklist ready; the real-hardware run is the next step. See
+[`hardware-validation.md`](hardware-validation.md) for build, setup,
+calibration, SteamVR/xrizer, hotplug, and troubleshooting.
 
 ## Phase 6: Lighthouse (post-v1)
 
@@ -227,4 +232,4 @@ Acceptance:
 - [x] Config-driven backend supervision.
 - [x] VUT-specific code removed from WiVRn.
 - [ ] SteamVR role assignment testing.
-- [ ] Documentation for installation and recovery.
+- [x] Documentation for installation and recovery.
