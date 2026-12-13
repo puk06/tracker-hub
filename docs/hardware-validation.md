@@ -291,6 +291,13 @@ tracker-hubctl calibrate vut:default vut:default/<serial> \
   --reference hmd --mode continuous
 ```
 
+The command starts continuous mode and returns after the first status. Stop it
+with:
+
+```sh
+tracker-hubctl cancel vut:default
+```
+
 Use a rigid mount. Velcro or rubber bands can cause overcorrection during fast
 movement.
 

@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 use tokio::net::UnixStream;
 use tracker_hub_protocol::{
-    Calibrate, CalibrationStatus, ErrorPayload, Frame, Hello, MessageType, ProtocolRange,
-    SetEnabled, SetPower, SetRole, TrackerList, TrackerPose, TrackerStateUpdate, Welcome,
-    decode_cbor, encode_cbor, read_frame, write_frame,
+    Calibrate, CalibrationStatus, CancelCalibration, ErrorPayload, Frame, Hello, MessageType,
+    ProtocolRange, SetEnabled, SetPower, SetRole, TrackerList, TrackerPose, TrackerStateUpdate,
+    Welcome, decode_cbor, encode_cbor, read_frame, write_frame,
 };
 
 mod dashboard;
@@ -78,6 +78,8 @@ enum Command {
         #[arg(long, help = "Number of samples for one-shot calibration")]
         samples: Option<u32>,
     },
+    /// Cancel a calibration.
+    Cancel { group: String },
 }
 
 #[tokio::main]
@@ -266,6 +268,29 @@ async fn main() -> anyhow::Result<()> {
                     break;
                 }
             }
+        }
+        Command::Cancel { group } => {
+            let request = CancelCalibration { group };
+            let _ = read_calibrations(&mut reader, Duration::from_millis(100)).await;
+            send_cbor(
+                &mut writer,
+                MessageType::CANCEL_CALIBRATION,
+                &mut sequence,
+                &request,
+            )
+            .await?;
+
+            let status: CalibrationStatus = match tokio::time::timeout(
+                Duration::from_secs(10),
+                decode_expected(&mut reader, MessageType::CALIBRATION_STATUS),
+            )
+            .await
+            {
+                Ok(result) => result?,
+                Err(_) => anyhow::bail!("timed out waiting for calibration status"),
+            };
+
+            println!("{}: {} - {}", status.group, status.state, status.message);
         }
     }
 

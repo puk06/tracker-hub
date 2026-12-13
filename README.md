@@ -246,7 +246,11 @@ rotation by itself.
 For a tracker firmly attached to the HMD, use `--mode continuous` after a
 one-shot calibration. The calibration is saved to
 `$XDG_CONFIG_HOME/tracker-hub/calibrations.json` and re-applied when the Hub
-starts.
+starts. Stop continuous mode with:
+
+```sh
+tracker-hubctl cancel vut:default
+```
 
 The fake backend does not emulate a matching HMD reference stream, so use the
 `calibration_e2e` test for a hardware-free end-to-end check.
