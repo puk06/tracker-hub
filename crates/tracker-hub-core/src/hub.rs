@@ -92,6 +92,8 @@ impl Hub {
         let hub = self.clone();
         let mut backend_task =
             tokio::spawn(async move { hub.accept_backends(backend_listener).await });
+        let hub = self.clone();
+        let sweep_task = tokio::spawn(async move { hub.sweep_stale().await });
 
         tokio::select! {
             _ = shutdown => info!("shutdown requested"),
@@ -109,6 +111,7 @@ impl Hub {
 
         consumer_task.abort();
         backend_task.abort();
+        sweep_task.abort();
 
         let _ = std::fs::remove_file(&self.config.consumer_socket);
         let _ = std::fs::remove_file(&self.config.backend_socket);
@@ -484,6 +487,15 @@ impl Hub {
     }
 
     async fn handle_backend_pose(&self, pose: BackendTrackerPose) {
+        if pose.connected {
+            if let Some(info) = self.registry.mark_connected(pose.backend_tracker_id).await {
+                self.broadcast_state(&info).await;
+            }
+            self.registry
+                .touch_pose(pose.backend_tracker_id, pose.time_ns)
+                .await;
+        }
+
         let Some(index) = self
             .registry
             .index_for_backend_id(pose.backend_tracker_id)
@@ -533,12 +545,7 @@ impl Hub {
     async fn handle_backend_state(&self, state: BackendTrackerState) {
         if let Some(info) = self
             .registry
-            .update_state(
-                state.backend_tracker_id,
-                state.connected,
-                state.battery,
-                now_ns(),
-            )
+            .update_state(state.backend_tracker_id, state.connected, state.battery)
             .await
         {
             self.broadcast_state(&info).await;
@@ -662,6 +669,21 @@ impl Hub {
             }
         } else {
             debug!("no backend control channel for {source}");
+        }
+    }
+
+    async fn sweep_stale(self: Arc<Self>) {
+        const TIMEOUT_NS: i64 = 1_000_000_000;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            for info in self
+                .registry
+                .stale_trackers(monotonic_ns(), TIMEOUT_NS)
+                .await
+            {
+                debug!(id = %info.id, "tracker pose timed out");
+                self.broadcast_state(&info).await;
+            }
         }
     }
 
@@ -796,11 +818,15 @@ fn make_session_id() -> String {
     format!("{now:x}-{:x}", std::process::id())
 }
 
-fn now_ns() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos() as i64)
-        .unwrap_or(0)
+fn monotonic_ns() -> i64 {
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    unsafe {
+        libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts);
+    }
+    ts.tv_sec * 1_000_000_000 + ts.tv_nsec
 }
 
 fn unknown_tracker(id: &str) -> ErrorPayload {

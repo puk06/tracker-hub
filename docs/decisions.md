@@ -93,7 +93,8 @@ start. Tracker Hub fills and empties slots as trackers appear and disappear.
 
 - Hotplug works within the pool.
 - Empty slots may appear as disconnected trackers unless xrizer hides them.
-- The pool size is a configuration value; default 8, maximum 16.
+- The pool size is a configuration value; default 0 in WiVRn (opt-in), 8 is a
+  recommended starting value, maximum 16.
 - Adding a tracker beyond the pool requires a WiVRn restart or a future
   dynamic-device extension.
 

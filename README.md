@@ -18,9 +18,9 @@ WiVRn through one small, versioned protocol.
 | `tracker-hubctl` | Implemented: list, status, enable, role, power, calibrate request |
 | Fake backend | Implemented: moving trackers, enable/power handling |
 | End-to-end test | Implemented: backend → core → consumer pose flow |
+| WiVRn adapter | Implemented in the local WiVRn fork; validated against the fake backend, pending real-headset testing |
 | Backend supervision | Not yet; backends are started manually |
 | Calibration engine | Not yet; saved transforms are applied if present |
-| WiVRn adapter | Not yet |
 | VUT backend | Not yet |
 | xrizer patch | Not yet |
 

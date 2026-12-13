@@ -54,6 +54,9 @@ Acceptance:
 
 ## Phase 2: WiVRn adapter
 
+**Status:** implemented in the local WiVRn fork. Validated against the fake
+backend through the C++ client; real-headset validation is still pending.
+
 Deliverables:
 
 - `wivrn_external_tracker` slot device.
@@ -176,14 +179,14 @@ Acceptance:
 ## Milestone checklist
 
 - [x] Protocol 1.0 implemented in Rust.
+- [x] Protocol 1.0 implemented in C++ for the WiVRn adapter.
 - [x] Core daemon with consumer and backend sockets.
 - [x] Fake backend and mock consumer tests.
-- [ ] Protocol 1.0 implemented in C++ for the WiVRn adapter.
-- [ ] WiVRn external tracker slots with identity transform.
+- [x] WiVRn external tracker slots with identity transform.
+- [x] Persistent roles and enable state.
 - [ ] VUT backend with real trackers.
 - [ ] One-shot calibration.
 - [ ] Continuous calibration.
-- [ ] Persistent roles and enable state.
 - [ ] xrizer metadata/connection patch.
 - [ ] VUT-specific code removed from WiVRn.
 - [ ] Documentation for installation and recovery.

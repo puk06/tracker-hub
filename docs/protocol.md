@@ -114,8 +114,8 @@ This document describes protocol **1.0**.
 
 ### 5.2 Relation flags
 
-`relation_flags` follows the OpenXR/Monado `XrSpaceLocationFlags` bit layout
-for the bits that are relevant:
+`relation_flags` follows the OpenXR `XrSpaceLocationFlags` bit layout for the
+bits that are relevant:
 
 | Bit | Name |
 | --- | --- |
@@ -128,6 +128,12 @@ for the bits that are relevant:
 
 A pose with `relation_flags == 0` is invalid. Consumers must treat it as no
 pose.
+
+Monado's `xrt_space_relation_flags` uses a different bit order: linear and
+angular velocity valid are bits 2 and 3, and orientation/position tracked are
+bits 4 and 5. Adapters must translate explicitly. The local WiVRn adapter
+does this in `server/driver/tracker_hub_source.cpp` and
+`server/driver/wivrn_external_tracker.cpp`.
 
 ### 5.3 Identifiers
 

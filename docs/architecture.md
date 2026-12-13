@@ -325,7 +325,8 @@ diagnostics.
 
 ### 6.2 WiVRn session start
 
-1. WiVRn creates its fixed tracker pool (default 8 slots).
+1. WiVRn creates its fixed tracker pool (default 0 in WiVRn so the feature is
+   opt-in; 8 is a good starting value).
 2. WiVRn connects to `consumer.sock` and sends `hello` with its slot budget.
 3. Core replies with `welcome` and `tracker_list`.
 4. WiVRn maps Hub indices to slots and updates xdev names/serials.

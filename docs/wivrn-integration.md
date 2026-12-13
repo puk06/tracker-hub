@@ -14,6 +14,13 @@ The goal is that WiVRn contains **no** VUT knowledge:
 WiVRn exposes a fixed pool of generic trackers and forwards HMD/controller
 reference poses. Tracker Hub does everything else.
 
+> **Implementation status:** the adapter exists in the local WiVRn fork as
+> `server/driver/tracker_hub_protocol.*`, `tracker_hub_client.*`,
+> `wivrn_external_tracker.*`, and `tracker_hub_source.*`. It is validated
+> against the fake backend through a standalone client test. The legacy VUT
+> path remains during the migration and will be removed after the VUT backend
+> is available.
+
 - [1. Current WiVRn code](#1-current-wivrn-code)
 - [2. Target design](#2-target-design)
 - [3. New modules](#3-new-modules)
@@ -139,7 +146,8 @@ controllers exist, and destroyed before the devices.
 
 ### 4.1 Pool size
 
-- Configuration: `tracker-slots`, default 8.
+- Configuration: `tracker-slots`, default 0 in WiVRn so the feature is
+  opt-in. 8 is a good starting value.
 - Maximum: leave room for HMD, controllers, face/eye/body trackers, and the
   gamepad within `XRT_SYSTEM_MAX_DEVICES` (32). A practical maximum is 16.
 - If the Hub reports more trackers than slots, log a warning and ignore the

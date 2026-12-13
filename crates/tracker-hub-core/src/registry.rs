@@ -135,7 +135,6 @@ impl Registry {
         backend_tracker_id: u32,
         connected: bool,
         battery: Option<u8>,
-        now_ns: i64,
     ) -> Option<TrackerInfo> {
         let mut inner = self.inner.write().await;
         let id = inner.by_backend_id.get(&backend_tracker_id)?.clone();
@@ -144,8 +143,47 @@ impl Registry {
         if let Some(battery) = battery {
             tracker.battery = Some(battery);
         }
-        tracker.last_update_ns = now_ns;
         Some(tracker.to_info())
+    }
+
+    pub async fn touch_pose(&self, backend_tracker_id: u32, time_ns: i64) {
+        let mut inner = self.inner.write().await;
+        let Some(id) = inner.by_backend_id.get(&backend_tracker_id).cloned() else {
+            return;
+        };
+        if let Some(tracker) = inner.trackers.get_mut(&id) {
+            tracker.last_update_ns = time_ns;
+        }
+    }
+
+    /// Marks a tracker connected if a pose arrives after a stale timeout.
+    /// Returns the updated info only when the state changed.
+    pub async fn mark_connected(&self, backend_tracker_id: u32) -> Option<TrackerInfo> {
+        let mut inner = self.inner.write().await;
+        let id = inner.by_backend_id.get(&backend_tracker_id)?.clone();
+        let tracker = inner.trackers.get_mut(&id)?;
+        if tracker.connected {
+            return None;
+        }
+        tracker.connected = true;
+        Some(tracker.to_info())
+    }
+
+    pub async fn stale_trackers(&self, now_ns: i64, timeout_ns: i64) -> Vec<TrackerInfo> {
+        let mut inner = self.inner.write().await;
+        let mut changed = Vec::new();
+
+        for tracker in inner.trackers.values_mut() {
+            if !tracker.connected || tracker.last_update_ns == 0 {
+                continue;
+            }
+            if now_ns.saturating_sub(tracker.last_update_ns) > timeout_ns {
+                tracker.connected = false;
+                changed.push(tracker.to_info());
+            }
+        }
+
+        changed
     }
 
     pub async fn mark_backend_tracker_disconnected(
@@ -296,5 +334,28 @@ mod tests {
                 .await
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn marks_stale_trackers_disconnected() {
+        let registry = Registry::default();
+        registry
+            .add_tracker(&added(1, "A"), TrackerPrefs::default())
+            .await;
+        registry.touch_pose(1, 1_000).await;
+
+        let changed = registry.stale_trackers(2_000_000_000, 1_000_000_000).await;
+        assert_eq!(changed.len(), 1);
+        assert!(!changed[0].connected);
+        assert!(
+            registry
+                .stale_trackers(3_000_000_000, 1_000_000_000)
+                .await
+                .is_empty()
+        );
+
+        let revived = registry.mark_connected(1).await.expect("revived info");
+        assert!(revived.connected);
+        assert!(registry.mark_connected(1).await.is_none());
     }
 }
