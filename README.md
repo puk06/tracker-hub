@@ -1,0 +1,197 @@
+# Tracker Hub
+
+Tracker Hub is a modular tracker aggregation and calibration daemon for
+[WiVRn](https://github.com/WiVRn/WiVRn). It owns tracker backends, tracker
+identity and state, and calibration groups, then exposes every tracker to
+WiVRn through one small, versioned protocol.
+
+> **Status: design phase.**
+> The documents in [`docs/`](docs/) define the architecture and the first
+> implementation milestone. No production code exists yet.
+
+## Why this project exists
+
+WiVRn currently contains a VIVE Ultimate Tracker integration. It works, but
+the VUT-specific assumptions leak into WiVRn:
+
+- VUT SDK IPC types and a VUT receiver thread live in `server/driver/`.
+- The server configuration has `vut-trackers` and `vut-socket`.
+- The dashboard has a VUT-specific slot setting.
+- Calibration is applied to a dedicated VUT tracking origin.
+- The VUT bridge binary and the MoToC calibration wrapper are built together
+  with WiVRn.
+
+That does not scale to several tracker technologies, and it keeps the HTC SDK
+and VUT-specific policy inside the VR runtime.
+
+Tracker Hub moves that policy out of WiVRn:
+
+- **Backends** acquire trackers and report native poses.
+- **Tracker Hub core** owns identity, state, enable/power policy,
+  calibration groups, and persistence.
+- **WiVRn** only exposes a fixed pool of generic tracker devices and forwards
+  HMD/controller reference poses.
+- **xrizer** (locally built) reflects tracker state and roles to SteamVR.
+
+The goal is that WiVRn no longer needs to know what an "Ultimate Tracker" is.
+
+## The contract with WiVRn
+
+- **WiVRn → Tracker Hub:** only the HMD and controller poses, in the HMD
+  tracking origin, timestamped with `CLOCK_MONOTONIC` nanoseconds.
+- **Tracker Hub → WiVRn:** all trackers in one simple format: stable ID,
+  metadata (name, serial, role, battery, state), and poses already calibrated
+  into the same HMD-origin frame.
+- **Tracker Hub owns:** backends, calibration groups, roles, enable/disable,
+  hardware power policy where supported, and persistence.
+
+WiVRn does not need to know what a VIVE Ultimate Tracker is.
+
+## Goals
+
+- Aggregate multiple tracker technologies behind one module system.
+- Calibrate tracker groups from different native spaces into the WiVRn
+  reference frame, so Lighthouse trackers, VUT trackers, and other sources can
+  be used at the same time.
+- Be the single authority for tracker enable/disable and, where supported,
+  hardware power state.
+- Give WiVRn one simple, stable, versioned data format.
+- Keep vendor SDKs, vendor licenses, and vendor exclusivity rules out of the
+  core daemon and out of WiVRn.
+- Allow backends to be developed as separate projects and in different
+  languages.
+
+## Non-goals (v1)
+
+- Replacing WiVRn's HMD or controller tracking.
+- Solving full-body IK or producing a skeleton. Tracker Hub outputs individual
+  tracker poses, not a body solve.
+- A Lighthouse backend. v1 targets VUT plus the common foundation; Lighthouse
+  is the first post-v1 backend.
+- A graphical desktop application. A CLI/TUI is enough for v1. A dashboard
+  integration can be added later.
+- Windows or macOS support.
+
+## v1 scope
+
+The first milestone is deliberately narrow:
+
+1. `tracker-hub` core daemon (Rust) with the backend protocol, tracker
+   registry, state persistence, and calibration groups.
+2. `tracker-hub-vut` backend (separate binary, links the HTC SDK) that turns
+   VUT SDK events into Tracker Hub backend events.
+3. A WiVRn adapter in the local WiVRn fork that replaces the VUT-specific
+   source with a generic external tracker source.
+4. One-shot and continuous calibration for the VUT group against the WiVRn
+   HMD or a controller.
+5. Per-tracker enable/disable, connection state, battery, and role metadata.
+6. A fake backend and a replay tool for testing without hardware.
+
+## Architecture at a glance
+
+```text
+VUT backend ─────┐
+                 │  backend protocol
+LH/SlimeVR ──────┼────────────────▶ tracker-hub core
+(future)         │                    ├─ registry / state
+                 │                    ├─ calibration groups
+                 │                    └─ persistence
+                 │                              │
+                 │                              │ output protocol
+                 │                              ▼
+                 │                    WiVRn adapter
+                 │                    ├─ fixed tracker slots
+                 │                    └─ reference poses
+                 │                              │
+                 │                              ▼
+                 │                    xrizer (local build)
+```
+
+See [`docs/architecture.md`](docs/architecture.md) for the full picture.
+
+## Repository layout (planned)
+
+```text
+tracker-hub/
+├── Cargo.toml                 # workspace
+├── crates/
+│   ├── tracker-hub-core/      # daemon: registry, calibration, IPC, state
+│   ├── tracker-hub-protocol/  # shared wire types and framing
+│   ├── tracker-hub-client/    # consumer/backend client helpers
+│   └── tracker-hubctl/        # CLI/TUI
+├── backends/
+│   └── vut/                   # separate project; links the HTC SDK
+├── docs/
+│   ├── architecture.md
+│   ├── protocol.md
+│   ├── calibration.md
+│   ├── wivrn-integration.md
+│   ├── vut-backend.md
+│   ├── xrizer-integration.md
+│   ├── roadmap.md
+│   └── decisions.md
+├── tools/
+│   ├── fake-backend/
+│   └── replay/
+└── packaging/
+    └── systemd/
+```
+
+The VUT backend may live in its own repository. It is listed here for clarity
+only.
+
+## Design documents
+
+- [`docs/architecture.md`](docs/architecture.md) — components, data model,
+  lifecycle, failure handling.
+- [`docs/protocol.md`](docs/protocol.md) — wire protocol for consumers and
+  backends.
+- [`docs/calibration.md`](docs/calibration.md) — calibration groups, math,
+  persistence, and UX.
+- [`docs/wivrn-integration.md`](docs/wivrn-integration.md) — the thin WiVRn
+  adapter and removal of VUT-specific code.
+- [`docs/vut-backend.md`](docs/vut-backend.md) — the VUT backend, SDK
+  isolation, and power control.
+- [`docs/xrizer-integration.md`](docs/xrizer-integration.md) — local xrizer
+  changes for hotplug and roles.
+- [`docs/roadmap.md`](docs/roadmap.md) — phased implementation plan.
+- [`docs/decisions.md`](docs/decisions.md) — accepted architecture decisions.
+
+## Design principles
+
+1. **One clock, one coordinate convention.** Every pose inside Tracker Hub is
+   OpenXR-convention (right-handed, +X right, +Y up, −Z forward, metres) and
+   timestamped with `CLOCK_MONOTONIC` nanoseconds. Backends convert at their
+   edge.
+2. **Backends do not calibrate.** A backend reports poses in its own native
+   space and lets the core apply the group transform.
+3. **The core owns state.** Enable/disable, roles, calibration, and
+   persistence belong to the core, not to a backend or to WiVRn.
+4. **Fixed slots at the OpenXR boundary.** Monado cannot add devices during a
+   session. WiVRn exposes a fixed pool of generic tracker devices and the core
+   fills those slots as trackers appear and disappear.
+5. **Vendor isolation.** The HTC SDK is linked only into the VUT backend. The
+   core and WiVRn do not depend on it.
+6. **Separate projects, one protocol.** Backends are separate processes and
+   may be written in any language. The protocol is the contract.
+
+## Related projects
+
+- [WiVRn](https://github.com/WiVRn/WiVRn) — the VR streaming server.
+- [xrizer](https://github.com/Supreeeme/xrizer) — OpenXR to OpenVR bridge.
+- [MoToC](https://github.com/galister/motoc) — Monado tracking origin
+  calibrator. Its sampled and continuous calibration methods are the reference
+  for this project.
+- [OpenVR-SpaceCalibrator](https://github.com/pushrax/OpenVR-SpaceCalibrator) —
+  the original calibration math.
+- [libsurvive](https://github.com/cntools/libsurvive) — a future Lighthouse
+  backend.
+- [SlimeVR](https://github.com/SlimeVR/SlimeVR-Server) — a future backend.
+
+## License
+
+Tracker Hub is licensed under **GPL-3.0-or-later**. See [`COPYING`](COPYING).
+
+The HTC SDK is **not** part of this repository and must not be redistributed
+with the core. The VUT backend is a separate project with its own licensing
+obligations.
