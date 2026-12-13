@@ -710,12 +710,11 @@ mod tests {
             .to_pose(ORIENTATION_VALID | POSITION_VALID | ORIENTATION_TRACKED | POSITION_TRACKED)
     }
 
-    async fn feed(manager: &CalibrationManager, count: usize) {
-        let truth = truth();
+    async fn feed(manager: &CalibrationManager, count: usize, truth: Transform, time_offset: i64) {
         for i in 0..count {
             let tracker = tracker_pose(i);
             let reference = truth.compose(&tracker);
-            let time_ns = i as i64 * 10_000_000;
+            let time_ns = time_offset + i as i64 * 10_000_000;
 
             let mut frame = ReferenceFrame {
                 time_ns,
@@ -751,7 +750,7 @@ mod tests {
             .await;
         assert_eq!(start.state, "calibrating");
 
-        feed(&manager, 200).await;
+        feed(&manager, 200, truth(), 0).await;
 
         let status = manager.status("test:default").await.unwrap();
         assert_eq!(status.state, "calibrated", "{status:?}");
@@ -770,6 +769,58 @@ mod tests {
 
         // Keep the temporary directory alive.
         tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+
+    #[tokio::test]
+    async fn continuous_converges_to_reference() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = CalibrationManager::load(&dir.path().join("calibrations.json"))
+            .await
+            .unwrap();
+
+        // Calibrate to a deliberately wrong transform first.
+        let error = Transform {
+            position: [0.2, -0.1, 0.15],
+            orientation: [0.0, 0.1, 0.0, 0.995],
+        };
+        let wrong = truth().compose(&error);
+        manager
+            .start(Calibrate {
+                group: "test:default".to_string(),
+                tracker: "test:default/T".to_string(),
+                reference: "hmd".to_string(),
+                mode: "one_shot".to_string(),
+                samples: Some(200),
+                reset: true,
+            })
+            .await;
+        feed(&manager, 200, wrong, 0).await;
+
+        let initial = manager.transform("test:default").await.unwrap();
+        let initial_error = initial.deviation(&truth()).0;
+
+        // Continuous calibration against the true reference should converge.
+        let status = manager
+            .start(Calibrate {
+                group: "test:default".to_string(),
+                tracker: "test:default/T".to_string(),
+                reference: "hmd".to_string(),
+                mode: "continuous".to_string(),
+                samples: None,
+                reset: false,
+            })
+            .await;
+        assert_eq!(status.state, "calibrating", "{status:?}");
+
+        feed(&manager, 500, truth(), 10_000_000_000).await;
+
+        let updated = manager.transform("test:default").await.unwrap();
+        assert!(
+            updated.deviation(&truth()).0 < initial_error * 0.25,
+            "continuous calibration did not converge: {} -> {}",
+            initial_error,
+            updated.deviation(&truth()).0
+        );
     }
 
     #[tokio::test]
