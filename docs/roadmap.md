@@ -130,6 +130,11 @@ Acceptance:
 
 ## Phase 5: State, roles, and UI
 
+**Status:** the local xrizer patch is implemented: metadata refresh,
+pose-based connection state, model/tracking-system names, and a one-second
+timeout. SteamVR body-part roles remain manual. Real SteamVR testing is
+pending.
+
 Deliverables:
 
 - Persistent roles per tracker.
@@ -195,6 +200,7 @@ Acceptance:
 - [x] One-shot calibration.
 - [x] Continuous calibration.
 - [ ] VUT backend with real trackers.
-- [ ] xrizer metadata/connection patch.
+- [x] xrizer metadata/connection patch.
+- [ ] SteamVR role assignment testing.
 - [ ] VUT-specific code removed from WiVRn.
 - [ ] Documentation for installation and recovery.

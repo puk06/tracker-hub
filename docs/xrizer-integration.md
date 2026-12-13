@@ -7,6 +7,13 @@ visible to SteamVR.
 This document describes the current behavior, the gaps, and the minimal local
 patch.
 
+> **Implementation status:** the local xrizer fork refreshes generic tracker
+> metadata in place, reports connection state from pose validity with a
+> one-second timeout, exposes the Tracker Hub name as the OpenVR model number,
+> and uses `tracker_hub` as the tracking system name. SteamVR body-part roles
+> remain manual; Tracker Hub includes the role in the tracker name to make
+> assignment easier.
+
 - [1. Current behavior](#1-current-behavior)
 - [2. Gaps](#2-gaps)
 - [3. Goals](#3-goals)
