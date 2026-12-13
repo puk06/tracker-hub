@@ -20,7 +20,7 @@ WiVRn through one small, versioned protocol.
 | End-to-end test | Implemented: backend → core → consumer pose flow |
 | WiVRn adapter | Implemented in the local WiVRn fork; validated against the fake backend, pending real-headset testing |
 | VUT backend | Implemented in [`tracker-hub-vut`](../tracker-hub-vut); builds and connects to the Hub, pending real-tracker testing |
-| Backend supervision | Not yet; backends are started manually |
+| Backend supervision | Implemented: config-driven spawn, restart with backoff, SIGTERM shutdown |
 | Calibration engine | Implemented: one-shot sampled solver + continuous offset; synthetic and end-to-end tests pass |
 | xrizer patch | Implemented in the local xrizer fork: metadata refresh, pose-based connection state, model/tracking-system names; SteamVR role assignment remains manual |
 

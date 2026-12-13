@@ -84,6 +84,7 @@ async fn calibration_through_hub() -> anyhow::Result<()> {
         state_path: dir.path().join("state.json"),
         calibrations_path: dir.path().join("calibrations.json"),
         log_level: "debug".to_string(),
+        backends: vec![],
     };
 
     let hub = Arc::new(Hub::new(config.clone()).await?);

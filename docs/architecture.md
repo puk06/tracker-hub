@@ -162,12 +162,20 @@ Both are `SOCK_STREAM` with length-prefixed protocol frames (see
 
 The core starts enabled backends from configuration and supervises them:
 
-- Restart with exponential backoff (1 s, 2 s, 4 s, capped at 30 s).- A backend that exits cleanly is not restarted unless configured.
-- A backend that crashes marks all of its trackers disconnected.
-- Backend stderr is captured and attributed in the core log.
+- Restart with exponential backoff (1 s, 2 s, 4 s, capped at 30 s).
+- A backend that runs for at least 30 seconds resets the backoff.
+- A backend with `restart = false` is not restarted.
+- On core shutdown, the backend receives SIGTERM and is killed after a
+  five-second grace period.
+- Backend stdout/stderr is inherited and appears in the core's log or the
+  systemd journal.
+- A backend that crashes marks all of its trackers disconnected; a restart
+  reconnects and resends tracker metadata.
 
 A backend can also be run manually for development. The core accepts any
 process that connects to `backend.sock` and presents the expected handshake.
+The core sets `TRACKER_HUB_BACKEND_SOCKET` and `TRACKER_HUB_BACKEND_NAME` in
+the child environment.
 
 ## 4. Data model
 
@@ -391,21 +399,17 @@ diagnostics.
 consumer_socket = "consumer.sock"
 backend_socket = "backend.sock"
 log_level = "info"
-reference_space = "hmd"
-power_off_on_exit = false
 
 [backends.vut]
 enabled = true
 exec = "/usr/lib/tracker-hub/tracker-hub-vut"
+args = []
 restart = true
-
-[calibration]
-sample_count = 500
-motion_min = 0.05
-motion_max = 1.0
-auto_load = true
-stale_timeout_ms = 1000
 ```
+
+`runtime_dir`, `state_path`, and `calibrations_path` are optional. A bare
+`exec` name is resolved through `PATH`; an `exec` containing `/` is resolved
+relative to the configuration file unless it is absolute.
 
 An example systemd user unit is provided in
 `packaging/systemd/tracker-hub.service`.

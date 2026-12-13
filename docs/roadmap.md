@@ -152,6 +152,29 @@ Acceptance:
 - A new tracker appears in xrizer without restarting the game.
 - The dashboard reflects Hub state within one second.
 
+## Backend supervision
+
+**Status:** implemented.
+
+Deliverables:
+
+- `[backends.<name>]` configuration with `enabled`, `exec`, `args`, and
+  `restart`.
+- The core binds `backend.sock` before spawning backends and passes
+  `TRACKER_HUB_BACKEND_SOCKET` and `TRACKER_HUB_BACKEND_NAME` in the child
+  environment.
+- Restart with exponential backoff from 1 second to 30 seconds. A backend
+  that runs for 30 seconds resets the backoff.
+- On core shutdown, send SIGTERM and wait five seconds before SIGKILL.
+- Backend stdout/stderr is inherited into the core's log or journal.
+
+Acceptance:
+
+- `tracker-hub-vut` can be launched from the core configuration.
+- A killed backend restarts and its trackers reconnect.
+- Stopping the core stops all supervised backends.
+- A backend that cannot start is retried with backoff and logged.
+
 ## Phase 6: Lighthouse (post-v1)
 
 This phase is intentionally out of v1. The design should not block it.
@@ -201,6 +224,7 @@ Acceptance:
 - [x] Continuous calibration.
 - [ ] VUT backend with real trackers.
 - [x] xrizer metadata/connection patch.
+- [x] Config-driven backend supervision.
 - [ ] SteamVR role assignment testing.
 - [ ] VUT-specific code removed from WiVRn.
 - [ ] Documentation for installation and recovery.

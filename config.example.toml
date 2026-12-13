@@ -25,3 +25,14 @@
 # calibrations_path = "/home/user/.config/tracker-hub/calibrations.json"
 
 log_level = "info"
+
+# Backend processes started and supervised by the core.
+#
+# A bare exec name is resolved through PATH. An exec containing a slash is
+# resolved relative to this file unless it is absolute.
+#
+# [backends.vut]
+# enabled = true
+# exec = "/usr/lib/tracker-hub/tracker-hub-vut"
+# args = []
+# restart = true

@@ -47,6 +47,7 @@ async fn backend_to_consumer_pose_flow() -> anyhow::Result<()> {
         state_path: dir.path().join("state.json"),
         calibrations_path: dir.path().join("calibrations.json"),
         log_level: "debug".to_string(),
+        backends: vec![],
     };
 
     let hub = Arc::new(Hub::new(config.clone()).await?);

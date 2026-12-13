@@ -1,5 +1,6 @@
 use anyhow::Context;
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::env;
 use std::path::{Path, PathBuf};
 
@@ -12,12 +13,24 @@ pub struct Config {
     pub state_path: PathBuf,
     pub calibrations_path: PathBuf,
     pub log_level: String,
+    pub backends: Vec<BackendConfig>,
+}
+
+/// A backend process that the core starts and supervises.
+#[derive(Debug, Clone)]
+pub struct BackendConfig {
+    pub name: String,
+    pub exec: PathBuf,
+    pub args: Vec<String>,
+    pub restart: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
 struct FileConfig {
     #[serde(default)]
     hub: HubSection,
+    #[serde(default)]
+    backends: HashMap<String, BackendSection>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -28,6 +41,14 @@ struct HubSection {
     state_path: Option<PathBuf>,
     calibrations_path: Option<PathBuf>,
     log_level: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct BackendSection {
+    enabled: Option<bool>,
+    exec: Option<PathBuf>,
+    args: Option<Vec<String>>,
+    restart: Option<bool>,
 }
 
 impl Config {
@@ -78,6 +99,29 @@ impl Config {
             .or(file.hub.log_level)
             .unwrap_or_else(|| "info".to_string());
 
+        let config_base = config_path
+            .and_then(|path| path.parent())
+            .unwrap_or_else(|| Path::new("."));
+
+        let mut backends = Vec::new();
+        for (name, section) in file.backends {
+            if !section.enabled.unwrap_or(false) {
+                continue;
+            }
+
+            let exec = section
+                .exec
+                .with_context(|| format!("backend '{name}' is enabled but has no exec"))?;
+
+            backends.push(BackendConfig {
+                name,
+                exec: resolve_exec(config_base, exec),
+                args: section.args.unwrap_or_default(),
+                restart: section.restart.unwrap_or(true),
+            });
+        }
+        backends.sort_by(|a, b| a.name.cmp(&b.name));
+
         Ok(Self {
             runtime_dir,
             consumer_socket,
@@ -85,7 +129,21 @@ impl Config {
             state_path,
             calibrations_path,
             log_level,
+            backends,
         })
+    }
+}
+
+fn resolve_exec(base: &Path, exec: PathBuf) -> PathBuf {
+    if exec.is_absolute() {
+        return exec;
+    }
+
+    if exec.to_string_lossy().contains('/') {
+        base.join(exec)
+    } else {
+        // A bare command name is resolved through PATH by Command.
+        exec
     }
 }
 
@@ -141,5 +199,62 @@ mod tests {
         assert_eq!(config.log_level, "info");
         assert!(config.consumer_socket.ends_with("consumer.sock"));
         assert!(config.backend_socket.ends_with("backend.sock"));
+    }
+
+    #[test]
+    fn backend_config_parses() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+
+        std::fs::write(
+            &path,
+            r#"
+[hub]
+log_level = "debug"
+
+[backends.fake]
+enabled = true
+exec = "fake-backend"
+args = ["--trackers", "2"]
+restart = false
+
+[backends.disabled]
+enabled = false
+exec = "not-started"
+"#,
+        )
+        .unwrap();
+
+        let config = Config::load(Some(&path), Some(dir.path().to_path_buf()), None).unwrap();
+
+        assert_eq!(config.backends.len(), 1);
+        let backend = &config.backends[0];
+        assert_eq!(backend.name, "fake");
+        assert_eq!(backend.exec, PathBuf::from("fake-backend"));
+        assert_eq!(backend.args, ["--trackers", "2"]);
+        assert!(!backend.restart);
+    }
+
+    #[test]
+    fn backend_relative_exec_is_resolved_against_config_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+
+        std::fs::write(
+            &path,
+            r#"
+[backends.vut]
+enabled = true
+exec = "./bin/tracker-hub-vut"
+"#,
+        )
+        .unwrap();
+
+        let config = Config::load(Some(&path), Some(dir.path().to_path_buf()), None).unwrap();
+
+        assert_eq!(
+            config.backends[0].exec,
+            dir.path().join("./bin/tracker-hub-vut")
+        );
     }
 }

@@ -2,6 +2,7 @@ use crate::calibration::CalibrationManager;
 use crate::config::Config;
 use crate::registry::Registry;
 use crate::state::StateStore;
+use crate::supervisor::BackendSupervisor;
 use anyhow::{Context, anyhow};
 use std::collections::HashMap;
 use std::future::Future;
@@ -11,7 +12,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncWrite;
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::{RwLock, broadcast, mpsc};
+use tokio::sync::{RwLock, broadcast, mpsc, watch};
 use tracing::{debug, info, warn};
 use tracker_hub_protocol::{
     BackendControl, BackendHello, BackendTrackerPose, BackendTrackerRemoved, BackendTrackerState,
@@ -65,8 +66,34 @@ impl Hub {
 
     pub async fn run(self: Arc<Self>) -> anyhow::Result<()> {
         self.run_until(async {
-            if let Err(e) = tokio::signal::ctrl_c().await {
-                warn!("could not listen for Ctrl-C: {e}");
+            #[cfg(unix)]
+            {
+                let mut terminate =
+                    match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                    {
+                        Ok(signal) => signal,
+                        Err(e) => {
+                            warn!("could not listen for SIGTERM: {e}");
+                            let _ = tokio::signal::ctrl_c().await;
+                            return;
+                        }
+                    };
+
+                tokio::select! {
+                    result = tokio::signal::ctrl_c() => {
+                        if let Err(e) = result {
+                            warn!("could not listen for Ctrl-C: {e}");
+                        }
+                    }
+                    _ = terminate.recv() => {}
+                }
+            }
+
+            #[cfg(not(unix))]
+            {
+                if let Err(e) = tokio::signal::ctrl_c().await {
+                    warn!("could not listen for Ctrl-C: {e}");
+                }
             }
         })
         .await
@@ -95,6 +122,17 @@ impl Hub {
         let hub = self.clone();
         let sweep_task = tokio::spawn(async move { hub.sweep_stale().await });
 
+        let (supervisor_shutdown, supervisor_receiver) = watch::channel(false);
+        let mut supervisor_tasks = Vec::new();
+        for backend in &self.config.backends {
+            let supervisor =
+                BackendSupervisor::new(backend.clone(), self.config.backend_socket.clone());
+            let receiver = supervisor_receiver.clone();
+            supervisor_tasks.push(tokio::spawn(async move {
+                supervisor.run(receiver).await;
+            }));
+        }
+
         tokio::select! {
             _ = shutdown => info!("shutdown requested"),
             result = &mut consumer_task => match result {
@@ -107,6 +145,13 @@ impl Hub {
                 Ok(Err(e)) => warn!("backend listener failed: {e:#}"),
                 Err(e) => warn!("backend listener panicked: {e}"),
             },
+        }
+
+        let _ = supervisor_shutdown.send(true);
+        for task in supervisor_tasks {
+            if let Err(e) = task.await {
+                warn!("backend supervisor task failed: {e}");
+            }
         }
 
         consumer_task.abort();

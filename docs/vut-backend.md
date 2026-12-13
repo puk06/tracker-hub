@@ -320,25 +320,25 @@ mis-calibration. When in doubt, mark the group `degraded` and ask the user.
 The backend is spawned by the core. It may also be run manually.
 
 ```toml
-[backend]
-name = "tracker-hub-vut"
-log_level = "info"
-
-[vut]
-sdk_library_path = "/usr/lib/tracker-hub/vut"
-restart_on_failure = true
-restart_backoff_ms = 1000
-max_restart_backoff_ms = 30000
+[backends.vut]
+enabled = true
+exec = "/usr/lib/tracker-hub/tracker-hub-vut"
+args = []
+restart = true
 ```
 
-The core passes its backend socket path through the environment or a command
-line argument:
+The core sets `TRACKER_HUB_BACKEND_SOCKET` and
+`TRACKER_HUB_BACKEND_NAME` in the child environment. The backend resolves the
+socket from `--hub-socket`, then `TRACKER_HUB_BACKEND_SOCKET`, then the
+default runtime path. It must not hard-code a socket path.
+
+Manual invocation:
 
 ```text
 tracker-hub-vut --hub-socket /run/user/1000/tracker-hub/backend.sock
 ```
 
-The backend should not hard-code a socket path.
+The SDK library path is a packaging/`RPATH` concern, not a core setting.
 
 ## 12. Packaging
 
