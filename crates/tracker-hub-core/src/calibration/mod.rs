@@ -320,20 +320,26 @@ impl CalibrationManager {
     }
 
     pub async fn cancel(&self, group_id: &str) -> CalibrationStatus {
-        let mut groups = self.groups.write().await;
-        let group = groups.entry(group_id.to_string()).or_default();
+        let status = {
+            let mut groups = self.groups.write().await;
+            let group = groups.entry(group_id.to_string()).or_default();
 
-        group.mode = CalibrationMode::None;
-        group.samples.clear();
-        group.anomaly_started = None;
-        group.message = "calibration cancelled".to_string();
-        group.state = if group.transform == Transform::identity() {
-            CalibrationState::Uncalibrated
-        } else {
-            CalibrationState::Calibrated
+            group.mode = CalibrationMode::None;
+            group.samples.clear();
+            group.anomaly_started = None;
+            group.message = "calibration cancelled".to_string();
+            group.state = if group.transform == Transform::identity() {
+                CalibrationState::Uncalibrated
+            } else {
+                CalibrationState::Calibrated
+            };
+            group.dirty = true;
+
+            status(group_id, group)
         };
 
-        status(group_id, group)
+        self.save().await;
+        status
     }
 
     /// Store a reference frame and return statuses for groups invalidated by
@@ -995,6 +1001,45 @@ mod tests {
         let transform = manager.transform("test:default").await.unwrap();
         assert!(transform.position_distance(&moved) < 0.01);
         assert!(transform.angle_to(&moved) < 0.5);
+    }
+
+    #[tokio::test]
+    async fn cancel_persists_stopped_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("calibrations.json");
+        let manager = CalibrationManager::load(&path).await.unwrap();
+
+        manager
+            .start(Calibrate {
+                group: "test:default".to_string(),
+                tracker: "test:default/T".to_string(),
+                reference: "hmd".to_string(),
+                mode: "one_shot".to_string(),
+                samples: Some(200),
+                reset: true,
+            })
+            .await;
+        feed(&manager, 200, truth(), 0, ReferenceDevice::Hmd).await;
+
+        manager
+            .start(Calibrate {
+                group: "test:default".to_string(),
+                tracker: "test:default/T".to_string(),
+                reference: "hmd".to_string(),
+                mode: "continuous".to_string(),
+                samples: None,
+                reset: false,
+            })
+            .await;
+
+        let status = manager.cancel("test:default").await;
+        assert_eq!(status.state, "calibrated", "{status:?}");
+        assert!(status.message.contains("cancelled"), "{status:?}");
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(file["groups"]["test:default"]["mode"], "none");
+        assert_eq!(file["groups"]["test:default"]["state"], "calibrated");
     }
 
     #[tokio::test]
