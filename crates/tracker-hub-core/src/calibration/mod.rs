@@ -576,10 +576,19 @@ impl CalibrationManager {
                                         result.deviation_m * 100.0
                                     )
                                 } else {
+                                    let mount = if result.mount_offset_deg > 5.0 {
+                                        format!(
+                                            ", mount offset {:.0} deg ignored",
+                                            result.mount_offset_deg
+                                        )
+                                    } else {
+                                        String::new()
+                                    };
                                     format!(
-                                        "Calibration complete: {:.2} cm, {:.1} deg",
+                                        "Calibration complete: {:.2} cm, {:.1} deg{}",
                                         result.deviation_m * 100.0,
-                                        result.deviation_deg
+                                        result.deviation_deg,
+                                        mount
                                     )
                                 };
                                 group.dirty = true;

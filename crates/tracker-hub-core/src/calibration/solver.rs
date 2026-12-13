@@ -18,6 +18,7 @@ pub struct SolveResult {
     pub transform: Transform,
     pub deviation_m: f32,
     pub deviation_deg: f32,
+    pub mount_offset_deg: f32,
 }
 
 #[derive(Debug, Clone, Copy, Error)]
@@ -157,18 +158,20 @@ pub fn solve(samples: &[Sample]) -> Result<SolveResult, SolverError> {
         ],
     };
 
-    let (deviation_m, deviation_deg) = deviation(samples, &transform);
-    if deviation_m > 1.0 || deviation_deg > 60.0 {
+    let (deviation_m, _) = deviation(samples, &transform);
+    let (mount_offset_deg, residual_deg) = orientation_fit(samples, &rotation);
+    if deviation_m > 1.0 || residual_deg > 60.0 {
         return Err(SolverError::LargeDeviation {
             deviation_m,
-            deviation_deg,
+            deviation_deg: residual_deg,
         });
     }
 
     Ok(SolveResult {
         transform,
         deviation_m,
-        deviation_deg,
+        deviation_deg: residual_deg,
+        mount_offset_deg,
     })
 }
 
@@ -232,7 +235,85 @@ pub fn solve_translation(
         transform,
         deviation_m,
         deviation_deg: 0.0,
+        mount_offset_deg: 0.0,
     })
+}
+
+/// Estimate the constant body-frame rotation between the calibration tracker
+/// and the reference device, then return the residual orientation error after
+/// removing it. The mount rotation is physical: it must not be baked into the
+/// group transform, but it should not make an otherwise good calibration fail.
+fn orientation_fit(samples: &[Sample], rotation: &Rotation3<f64>) -> (f32, f32) {
+    let rotation = UnitQuaternion::from_rotation_matrix(rotation);
+    let offsets: Vec<UnitQuaternion<f64>> = samples
+        .iter()
+        .filter(|sample| sample.reference.is_finite() && sample.tracker.is_finite())
+        .map(|sample| {
+            let predicted = rotation * to_unit(sample.tracker.orientation);
+            let observed = to_unit(sample.reference.orientation);
+            predicted.conjugate() * observed
+        })
+        .collect();
+
+    if offsets.is_empty() {
+        return (0.0, 0.0);
+    }
+
+    let first = offsets[0];
+    let mut sum = Quaternion::new(0.0, 0.0, 0.0, 0.0);
+    for offset in &offsets {
+        let sign = if offset.coords.dot(&first.coords) < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        sum += offset.into_inner() * sign;
+    }
+
+    let norm = sum.norm();
+    let mount = if norm > 1e-9 && norm.is_finite() {
+        UnitQuaternion::from_quaternion(sum / norm)
+    } else {
+        UnitQuaternion::identity()
+    };
+
+    let mut sum_sq = 0.0;
+    for sample in samples {
+        if !sample.reference.is_finite() || !sample.tracker.is_finite() {
+            continue;
+        }
+        let predicted = rotation * to_unit(sample.tracker.orientation) * mount;
+        let observed = to_unit(sample.reference.orientation);
+        let angle = observed.rotation_to(&predicted).angle();
+        sum_sq += angle * angle;
+    }
+
+    let count = samples
+        .iter()
+        .filter(|sample| sample.reference.is_finite() && sample.tracker.is_finite())
+        .count()
+        .max(1);
+    let residual = (sum_sq / count as f64).sqrt();
+
+    (
+        mount.angle().to_degrees() as f32,
+        residual.to_degrees() as f32,
+    )
+}
+
+fn to_unit(value: [f32; 4]) -> UnitQuaternion<f64> {
+    let quaternion = Quaternion::new(
+        value[3] as f64,
+        value[0] as f64,
+        value[1] as f64,
+        value[2] as f64,
+    );
+    let norm = quaternion.norm();
+    if norm > 1e-9 && norm.is_finite() {
+        UnitQuaternion::from_quaternion(quaternion / norm)
+    } else {
+        UnitQuaternion::identity()
+    }
 }
 
 fn calibrate_rotation(samples: &[SampleD]) -> Result<Rotation3<f64>, SolverError> {
@@ -444,6 +525,39 @@ mod tests {
         assert_eq!(result.transform.orientation, truth.orientation);
         assert!(result.transform.position_distance(&truth) < 1e-4);
         assert!(result.deviation_m < 1e-4);
+    }
+
+    #[test]
+    fn absorbs_mount_rotation() {
+        let truth = truth();
+        let axis = nalgebra::Unit::new_normalize(Vector3::new(1.0, 1.0, 1.0));
+        let mount = UnitQuaternion::from_axis_angle(&axis, 120f64.to_radians());
+        let mount = Transform {
+            position: [0.0; 3],
+            orientation: [
+                mount.i as f32,
+                mount.j as f32,
+                mount.k as f32,
+                mount.w as f32,
+            ],
+        };
+
+        let samples: Vec<Sample> = (0..200)
+            .map(|i| {
+                let tracker = trajectory(i);
+                Sample {
+                    reference: truth.compose(&tracker).compose(&mount),
+                    tracker,
+                    time_ns: i as i64 * 10_000_000,
+                }
+            })
+            .collect();
+
+        let result = solve(&samples).expect("solver result");
+        assert!(result.transform.position_distance(&truth) < 0.05);
+        assert!(result.transform.angle_to(&truth) < 2.0);
+        assert!(result.mount_offset_deg > 100.0, "{result:?}");
+        assert!(result.deviation_deg < 5.0, "{result:?}");
     }
 
     #[test]
