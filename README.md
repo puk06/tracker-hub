@@ -5,10 +5,10 @@ Tracker Hub is a modular tracker aggregation and calibration daemon for
 identity and state, and calibration groups, then exposes every tracker to
 WiVRn through one small, versioned protocol.
 
-> **Status: early implementation.**
-> Phase 1 is implemented: the Rust protocol crate, the core daemon, the
-> `tracker-hubctl` client, the fake backend, and an end-to-end test. The
-> VUT backend, the WiVRn adapter, and calibration are next. See
+> **Status: usable with VIVE Ultimate Trackers.**
+> The Rust core, VUT backend, generic WiVRn adapter, one-shot/continuous
+> calibration, terminal dashboard, and egui GUI are implemented and validated
+> on real hardware. Lighthouse and SlimeVR backends are planned; see
 > [`docs/roadmap.md`](docs/roadmap.md).
 
 | Area | Status |
@@ -19,29 +19,33 @@ WiVRn through one small, versioned protocol.
 | `tracker-hub-gui` | Implemented: egui desktop dashboard with live poses, calibration controls, and sample count |
 | Fake backend | Implemented: moving trackers, enable/power handling |
 | End-to-end test | Implemented: backend → core → consumer pose flow |
-| WiVRn adapter | Implemented in the local WiVRn fork; validated against the fake backend, pending real-headset testing |
-| Legacy VUT removal | Done in the local WiVRn fork; VUT-specific code, settings, bridge, and calibrate helper are gone |
-| VUT backend | Implemented in [`tracker-hub-vut`](../tracker-hub-vut); builds and connects to the Hub, pending real-tracker testing |
+| WiVRn adapter | Implemented in the local WiVRn fork as a generic external tracker source; validated with VUT on real hardware |
+| Legacy VUT removal | Removed from the local WiVRn fork. Upstream WiVRn never contained VUT-specific code. |
+| VUT backend | Implemented in [`tracker-hub-vut`](../tracker-hub-vut); validated with three VUT trackers |
 | Backend supervision | Implemented: config-driven spawn, restart with backoff, SIGTERM shutdown |
-| Calibration engine | Implemented: one-shot sampled solver + continuous offset; synthetic and end-to-end tests pass |
+| Calibration engine | Implemented: one-shot solver with mount-offset estimation, continuous offset, and translation-only fallback; synthetic, end-to-end, and real-hardware tests pass |
 | xrizer patch | Implemented in the local xrizer fork: metadata refresh, pose-based connection state, model/tracking-system names; SteamVR role assignment remains manual |
 
 ## Why this project exists
 
-WiVRn currently contains a VIVE Ultimate Tracker integration. It works, but
-the VUT-specific assumptions leak into WiVRn:
+Upstream WiVRn has no VIVE Ultimate Tracker support. The trackers are useful
+for PC-driven body tracking, but they are not exposed by the headset runtime:
+they connect through the VUT dongle and the HTC SDK. For standalone headsets
+such as Quest, a PC-side bridge is the only way to use them at all.
 
-- VUT SDK IPC types and a VUT receiver thread live in `server/driver/`.
-- The server configuration has `vut-trackers` and `vut-socket`.
-- The dashboard has a VUT-specific slot setting.
-- Calibration is applied to a dedicated VUT tracking origin.
-- The VUT bridge binary and the MoToC calibration wrapper are built together
+The first implementation was added in a WiVRn fork. It worked, but the
+VUT-specific code and policy leaked into the VR runtime:
+
+- VUT SDK IPC types and a VUT receiver thread lived in the server driver.
+- The server configuration and dashboard grew VUT-specific settings.
+- Calibration was tied to a dedicated VUT tracking origin.
+- The VUT bridge binary and the MoToC calibration wrapper were built together
   with WiVRn.
 
-That does not scale to several tracker technologies, and it keeps the HTC SDK
-and VUT-specific policy inside the VR runtime.
+That did not scale to other tracker technologies, and it kept the HTC SDK and
+VUT-specific policy inside the runtime.
 
-Tracker Hub moves that policy out of WiVRn:
+Tracker Hub separates that fork-only work from WiVRn:
 
 - **Backends** acquire trackers and report native poses.
 - **Tracker Hub core** owns identity, state, enable/power policy,
@@ -50,7 +54,9 @@ Tracker Hub moves that policy out of WiVRn:
   HMD/controller reference poses.
 - **xrizer** (locally built) reflects tracker state and roles to SteamVR.
 
-The goal is that WiVRn no longer needs to know what an "Ultimate Tracker" is.
+The result is a WiVRn side that stays upstream-clean and does not need to know
+what an "Ultimate Tracker" is. The same generic adapter can later carry
+Lighthouse, SlimeVR, or other backends.
 
 ## The contract with WiVRn
 
@@ -85,8 +91,6 @@ WiVRn does not need to know what a VIVE Ultimate Tracker is.
   tracker poses, not a body solve.
 - A Lighthouse backend. v1 targets VUT plus the common foundation; Lighthouse
   is the first post-v1 backend.
-- A graphical desktop application. A CLI/TUI is enough for v1. A dashboard
-  integration can be added later.
 - Windows or macOS support.
 
 ## v1 scope
@@ -97,8 +101,9 @@ The first milestone is deliberately narrow:
    registry, state persistence, and calibration groups.
 2. `tracker-hub-vut` backend (separate binary, links the HTC SDK) that turns
    VUT SDK events into Tracker Hub backend events.
-3. A WiVRn adapter in the local WiVRn fork that replaces the VUT-specific
-   source with a generic external tracker source.
+3. A generic Tracker Hub adapter in the local WiVRn fork. Upstream WiVRn has
+   no VUT code to replace; the adapter adds a fixed pool of generic tracker
+   slots and forwards HMD/controller reference poses.
 4. One-shot and continuous calibration for the VUT group against the WiVRn
    HMD or a controller.
 5. Per-tracker enable/disable, connection state, battery, and role metadata.
@@ -297,7 +302,7 @@ only.
 - [`docs/calibration.md`](docs/calibration.md) — calibration groups, math,
   persistence, and UX.
 - [`docs/wivrn-integration.md`](docs/wivrn-integration.md) — the thin WiVRn
-  adapter and removal of VUT-specific code.
+  adapter and the removal of fork-only VUT code.
 - [`docs/vut-backend.md`](docs/vut-backend.md) — the VUT backend, SDK
   isolation, and power control.
 - [`docs/xrizer-integration.md`](docs/xrizer-integration.md) — local xrizer
