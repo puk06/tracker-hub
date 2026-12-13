@@ -7,6 +7,7 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 use tracker_hub_protocol::{
@@ -155,6 +156,7 @@ pub struct CalibrationManager {
     groups: RwLock<HashMap<String, GroupCalibration>>,
     references: RwLock<VecDeque<ReferenceSample>>,
     last_hmd: RwLock<Option<(i64, Pose)>>,
+    reference_log_second: AtomicI64,
 }
 
 impl CalibrationManager {
@@ -164,6 +166,7 @@ impl CalibrationManager {
             groups: RwLock::new(HashMap::new()),
             references: RwLock::new(VecDeque::new()),
             last_hmd: RwLock::new(None),
+            reference_log_second: AtomicI64::new(i64::MIN),
         }
     }
 
@@ -211,6 +214,7 @@ impl CalibrationManager {
             groups: RwLock::new(groups),
             references: RwLock::new(VecDeque::new()),
             last_hmd: RwLock::new(None),
+            reference_log_second: AtomicI64::new(i64::MIN),
         })
     }
 
@@ -345,6 +349,23 @@ impl CalibrationManager {
         }
 
         let cutoff = frame.time_ns - REFERENCE_HISTORY_NS;
+
+        let second = frame.time_ns / 1_000_000_000;
+        if self.reference_log_second.swap(second, Ordering::Relaxed) != second {
+            tracing::debug!(
+                flags = frame.flags,
+                hmd_flags = frame.hmd.relation_flags,
+                hmd_position = ?frame.hmd.position,
+                hmd_orientation = ?frame.hmd.orientation,
+                left_flags = frame.left.relation_flags,
+                left_position = ?frame.left.position,
+                left_orientation = ?frame.left.orientation,
+                right_flags = frame.right.relation_flags,
+                right_position = ?frame.right.position,
+                "reference frame"
+            );
+        }
+
         let mut references = self.references.write().await;
         references.push_back(ReferenceSample {
             time_ns: frame.time_ns,
@@ -395,17 +416,18 @@ impl CalibrationManager {
             return None;
         }
 
-        let reference_pose = {
+        let (reference_pose, pair_delta_ns) = {
             let references = self.references.read().await;
             let sample = references
                 .iter()
                 .min_by_key(|sample| (sample.time_ns - time_ns).abs())?;
 
-            if (sample.time_ns - time_ns).abs() > PAIRING_TOLERANCE_NS {
+            let pair_delta_ns = sample.time_ns - time_ns;
+            if pair_delta_ns.abs() > PAIRING_TOLERANCE_NS {
                 return None;
             }
 
-            select_pose(&sample.frame, reference)?
+            (select_pose(&sample.frame, reference)?, pair_delta_ns)
         };
 
         let tracker_pose = Transform::from_pose(pose);
@@ -427,6 +449,19 @@ impl CalibrationManager {
                         tracker: tracker_pose,
                         time_ns,
                     });
+
+                    if group.samples.len().is_multiple_of(50) {
+                        tracing::debug!(
+                            group = group_id,
+                            samples = group.samples.len(),
+                            pair_delta_ms = pair_delta_ns as f64 / 1e6,
+                            reference_position = ?reference_pose.position,
+                            reference_orientation = ?reference_pose.orientation,
+                            tracker_position = ?tracker_pose.position,
+                            tracker_orientation = ?tracker_pose.orientation,
+                            "calibration sample"
+                        );
+                    }
 
                     let should_solve = group.samples.len() >= group.required_samples;
                     let report = group
@@ -451,7 +486,7 @@ impl CalibrationManager {
                     let result =
                         tokio::task::spawn_blocking(move || solver::solve(&samples_for_solve))
                             .await
-                            .unwrap_or(Err(solver::SolverError::Invalid));
+                            .unwrap_or(Err(solver::SolverError::InvalidTranslation));
 
                     {
                         let mut groups = self.groups.write().await;

@@ -1,13 +1,14 @@
 use anyhow::Context;
 use clap::{Parser, Subcommand};
+use std::collections::HashMap;
 use std::env;
 use std::path::PathBuf;
 use std::time::Duration;
 use tokio::net::UnixStream;
 use tracker_hub_protocol::{
     Calibrate, CalibrationStatus, ErrorPayload, Frame, Hello, MessageType, ProtocolRange,
-    SetEnabled, SetPower, SetRole, TrackerList, TrackerStateUpdate, Welcome, decode_cbor,
-    encode_cbor, read_frame, write_frame,
+    SetEnabled, SetPower, SetRole, TrackerList, TrackerPose, TrackerStateUpdate, Welcome,
+    decode_cbor, encode_cbor, read_frame, write_frame,
 };
 
 #[derive(Debug, Parser)]
@@ -45,6 +46,15 @@ enum Command {
     SetRole { id: String, role: String },
     /// Request a hardware power change.
     SetPower { id: String, power: String },
+    /// Print live calibrated tracker poses.
+    Poses {
+        /// How long to listen for poses.
+        #[arg(long, default_value_t = 5)]
+        seconds: u64,
+        /// Time between pose summaries, in milliseconds.
+        #[arg(long, default_value_t = 1000)]
+        interval_ms: u64,
+    },
     /// Start a calibration.
     Calibrate {
         group: String,
@@ -72,6 +82,7 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("connecting to {}", socket.display()))?;
     let (mut reader, mut writer) = stream.into_split();
 
+    let wants_poses = matches!(&args.command, Command::Poses { .. });
     let hello = Hello {
         protocol: ProtocolRange::current(),
         client: "tracker-hubctl".to_string(),
@@ -79,7 +90,7 @@ async fn main() -> anyhow::Result<()> {
         slots: 0,
         reference_space: "hmd_origin".to_string(),
         clock: "monotonic".to_string(),
-        poses: false,
+        poses: wants_poses,
         features: vec![],
     };
     let mut sequence = 0;
@@ -150,6 +161,40 @@ async fn main() -> anyhow::Result<()> {
                 Ok(Ok(_)) => println!("power command sent for {id}"),
                 Ok(Err(e)) => return Err(e.into()),
                 Err(_) => println!("power command sent for {id}"),
+            }
+        }
+        Command::Poses {
+            seconds,
+            interval_ms,
+        } => {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(seconds);
+            let interval = Duration::from_millis(interval_ms.max(100));
+            let mut next_print = tokio::time::Instant::now();
+            let mut latest: HashMap<u16, TrackerPose> = HashMap::new();
+
+            while tokio::time::Instant::now() < deadline {
+                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                let wait = remaining
+                    .min(next_print.saturating_duration_since(tokio::time::Instant::now()));
+
+                match tokio::time::timeout(wait, read_frame(&mut reader)).await {
+                    Ok(Ok(frame)) if frame.message_type == MessageType::TRACKER_POSE => {
+                        if let Ok(pose) = TrackerPose::decode(&frame.payload) {
+                            latest.insert(pose.tracker_index, pose);
+                        }
+                    }
+                    Ok(Ok(_)) => {}
+                    Ok(Err(e)) => return Err(e.into()),
+                    Err(_) => {}
+                }
+
+                if tokio::time::Instant::now() >= next_print {
+                    print_poses(&trackers, &latest);
+                    next_print += interval;
+                    if next_print <= tokio::time::Instant::now() {
+                        next_print = tokio::time::Instant::now() + interval;
+                    }
+                }
             }
         }
         Command::Calibrate {
@@ -232,6 +277,34 @@ fn resolve_socket(args: &Args) -> PathBuf {
         });
 
     runtime_dir.join("consumer.sock")
+}
+
+fn print_poses(list: &TrackerList, poses: &HashMap<u16, TrackerPose>) {
+    if poses.is_empty() {
+        println!("no tracker poses");
+        return;
+    }
+
+    println!(
+        "{:>5}  {:<34}  {:>9} {:>9} {:>9}",
+        "INDEX", "ID", "X", "Y", "Z"
+    );
+
+    let mut indexes: Vec<u16> = poses.keys().copied().collect();
+    indexes.sort_unstable();
+    for index in indexes {
+        let pose = &poses[&index];
+        let id = list
+            .trackers
+            .iter()
+            .find(|tracker| tracker.index == index)
+            .map(|tracker| tracker.id.as_str())
+            .unwrap_or("?");
+        println!(
+            "{:>5}  {:<34}  {:>9.3} {:>9.3} {:>9.3}",
+            index, id, pose.pose.position[0], pose.pose.position[1], pose.pose.position[2]
+        );
+    }
 }
 
 fn print_trackers(list: &TrackerList) {

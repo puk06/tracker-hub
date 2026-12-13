@@ -157,6 +157,22 @@ Expected:
 If the VUT backend failed to start, the core log shows the SDK error and the
 retry backoff. Check that VIVE Hub is closed and the dongle is connected.
 
+### Identifying a tracker
+
+The serial numbers are not printed on the hardware. To find which tracker is
+which, move one tracker at a time and watch the calibrated play-space position:
+
+```sh
+tracker-hubctl poses --seconds 10
+```
+
+The `X Y Z` values update once per second. The tracker that moves is the one
+whose ID you should use in the calibration command. A tracker that stays still
+while another moves is not the calibration tracker.
+
+This also shows whether the tracker is close to the reference device. A HMD
+calibration must already be loaded for the positions to be meaningful.
+
 ## 6. Calibration
 
 Start with the HMD tracked and the WiVRn session running. Hold the selected
@@ -197,7 +213,8 @@ If calibration fails:
 | --- | --- |
 | `not enough samples` | The WiVRn session may not be running, or reference frames are not arriving. Check the WiVRn log for `Tracker Hub`. |
 | `degenerate motion` | Rotate around all axes; pure translation is not enough. |
-| `calibration failed: invalid` | Move more slowly, avoid tracking glitches, and retry. |
+| `calibration result is invalid: RMS deviation ...` | The reference device and the tracker did not move together. Check that you are holding the tracker named in the command, and hold it firmly against the reference device. |
+| `calibration result is invalid: implausible translation` | The motion was too small or one-sided. Move the pair over a larger volume and rotate it more. |
 | wrong alignment | The mount offset is included in the calibration. Hold the tracker closer to the reference point, or recalibrate. |
 
 ### Continuous mode

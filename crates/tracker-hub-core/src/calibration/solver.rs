@@ -26,8 +26,16 @@ pub enum SolverError {
     NotEnoughSamples,
     #[error("degenerate motion; move and rotate more")]
     Degenerate,
-    #[error("calibration result is invalid")]
-    Invalid,
+    #[error("calibration result is invalid: implausible translation")]
+    InvalidTranslation,
+    #[error(
+        "calibration result is invalid: RMS deviation {deviation_m:.2} m / {deviation_deg:.1} deg; \
+         the reference device and tracker must move together"
+    )]
+    LargeDeviation {
+        deviation_m: f32,
+        deviation_deg: f32,
+    },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -131,7 +139,7 @@ pub fn solve(samples: &[Sample]) -> Result<SolveResult, SolverError> {
     let translation = calibrate_translation(&usable, &rotation)?;
 
     if !translation.iter().all(|value| value.is_finite()) || translation.norm() > 100.0 {
-        return Err(SolverError::Invalid);
+        return Err(SolverError::InvalidTranslation);
     }
 
     let quaternion = UnitQuaternion::from_rotation_matrix(&rotation).into_inner();
@@ -151,7 +159,10 @@ pub fn solve(samples: &[Sample]) -> Result<SolveResult, SolverError> {
 
     let (deviation_m, deviation_deg) = deviation(samples, &transform);
     if deviation_m > 1.0 || deviation_deg > 60.0 {
-        return Err(SolverError::Invalid);
+        return Err(SolverError::LargeDeviation {
+            deviation_m,
+            deviation_deg,
+        });
     }
 
     Ok(SolveResult {
