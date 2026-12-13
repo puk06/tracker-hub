@@ -157,8 +157,9 @@ tracker-hubctl dashboard
 
 It shows live trackers, calibrated poses, and calibration progress. Use
 `j`/`k` or the arrow keys to select a tracker, `h`/`l`/`r` to calibrate
-against the HMD/left/right controller, `e` to enable or disable it, `c` to
-cancel a calibration, and `q` to quit.
+against the HMD/left/right controller, `t` to refine only the offset with the
+last reference, `e` to enable or disable it, `c` to cancel a calibration, and
+`q` to quit.
 
 Run the test suite with:
 
@@ -185,6 +186,19 @@ The reference device can be `hmd`, `left_controller`/`left`, or
 tracker-hubctl calibrate vut:default vut:default/<serial> \
   --reference left_controller --mode one_shot
 ```
+
+If a controller reference always fails with a large orientation deviation, the
+controller's orientation may be unreliable while it is held against the
+tracker. Keep the rotation from the working HMD calibration and update only the
+offset from the controller positions:
+
+```sh
+tracker-hubctl calibrate vut:default vut:default/<serial> \
+  --reference left_controller --mode translation_only
+```
+
+`translation_only` requires an existing calibration and cannot estimate a
+rotation by itself.
 
 For a tracker firmly attached to the HMD, use `--mode continuous` after a
 one-shot calibration. The calibration is saved to

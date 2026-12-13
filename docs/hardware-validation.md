@@ -167,6 +167,7 @@ tracker-hubctl dashboard
 
 - `j`/`k` or arrow keys: select a tracker
 - `h` / `l` / `r`: one-shot calibrate against the HMD / left / right controller
+- `t`: refine the offset with the last reference, keeping the previous rotation
 - `e`: enable or disable the selected tracker
 - `c`: cancel the selected tracker's calibration
 - `q`: quit
@@ -231,9 +232,24 @@ If calibration fails:
 | --- | --- |
 | `not enough samples` | The WiVRn session may not be running, or reference frames are not arriving. Check the WiVRn log for `Tracker Hub`. |
 | `degenerate motion` | Rotate around all axes; pure translation is not enough. |
-| `calibration result is invalid: RMS deviation ...` | The reference device and the tracker did not move together. Check that you are holding the tracker named in the command, and hold it firmly against the reference device. |
+| `calibration result is invalid: RMS deviation ...` | The reference device and the tracker did not move together. Check that you are holding the tracker named in the command, and hold it firmly against the reference device. If the angle is large but the position error is small, use `--mode translation_only` after a working HMD calibration. |
 | `calibration result is invalid: implausible translation` | The motion was too small or one-sided. Move the pair over a larger volume and rotate it more. |
 | wrong alignment | The mount offset is included in the calibration. Hold the tracker closer to the reference point, or recalibrate. |
+
+### Controller reference and translation-only mode
+
+When a controller is the reference, its orientation can be noisy while it is
+held against the tracker, even though its position is accurate. If a one-shot
+calibration reports a small position deviation but a large angle deviation:
+
+```sh
+tracker-hubctl calibrate vut:default vut:default/<serial> \
+  --reference left_controller --mode translation_only
+```
+
+This keeps the rotation from the existing calibration and updates only the
+offset from the sampled positions. Run a full HMD calibration first; the
+dashboard `t` key does the same thing after a controller attempt.
 
 ### Continuous mode
 

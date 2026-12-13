@@ -69,7 +69,11 @@ enum Command {
             help = "Reference device: hmd, left_controller (left), or right_controller (right)"
         )]
         reference: String,
-        #[arg(long, default_value = "one_shot", help = "one_shot or continuous")]
+        #[arg(
+            long,
+            default_value = "one_shot",
+            help = "one_shot, continuous, or translation_only"
+        )]
         mode: String,
         #[arg(long, help = "Number of samples for one-shot calibration")]
         samples: Option<u32>,
@@ -87,6 +91,11 @@ async fn main() -> anyhow::Result<()> {
     let (mut reader, mut writer) = stream.into_split();
 
     let wants_poses = matches!(&args.command, Command::Poses { .. } | Command::Dashboard);
+    let features = if matches!(&args.command, Command::Dashboard) {
+        vec!["reference_frames".to_string()]
+    } else {
+        Vec::new()
+    };
     let hello = Hello {
         protocol: ProtocolRange::current(),
         client: "tracker-hubctl".to_string(),
@@ -95,7 +104,7 @@ async fn main() -> anyhow::Result<()> {
         reference_space: "hmd_origin".to_string(),
         clock: "monotonic".to_string(),
         poses: wants_poses,
-        features: vec![],
+        features,
     };
     let mut sequence = 0;
     send_cbor(&mut writer, MessageType::HELLO, &mut sequence, &hello).await?;

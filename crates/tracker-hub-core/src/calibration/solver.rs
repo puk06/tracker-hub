@@ -172,6 +172,69 @@ pub fn solve(samples: &[Sample]) -> Result<SolveResult, SolverError> {
     })
 }
 
+/// Update only the translation of an existing calibration, keeping its
+/// rotation. Useful when the reference device's orientation tracking is less
+/// reliable than its position tracking.
+pub fn solve_translation(
+    samples: &[Sample],
+    calibration: Transform,
+) -> Result<SolveResult, SolverError> {
+    let usable: Vec<Sample> = samples
+        .iter()
+        .copied()
+        .filter(|sample| sample.reference.is_finite() && sample.tracker.is_finite())
+        .collect();
+
+    if usable.len() < 20 {
+        return Err(SolverError::NotEnoughSamples);
+    }
+
+    let rotation = PoseD::from(calibration);
+    let mut sum = Vector3::zeros();
+
+    for sample in &usable {
+        let tracker_position = Vector3::new(
+            sample.tracker.position[0] as f64,
+            sample.tracker.position[1] as f64,
+            sample.tracker.position[2] as f64,
+        );
+        let reference_position = Vector3::new(
+            sample.reference.position[0] as f64,
+            sample.reference.position[1] as f64,
+            sample.reference.position[2] as f64,
+        );
+        sum += reference_position - rotation.basis * tracker_position;
+    }
+
+    let translation = sum / usable.len() as f64;
+    if !translation.iter().all(|value| value.is_finite()) || translation.norm() > 100.0 {
+        return Err(SolverError::InvalidTranslation);
+    }
+
+    let transform = Transform {
+        position: [
+            translation.x as f32,
+            translation.y as f32,
+            translation.z as f32,
+        ],
+        orientation: calibration.orientation,
+    };
+
+    let (deviation_m, _) = deviation(samples, &transform);
+    if deviation_m > 0.25 {
+        return Err(SolverError::LargeDeviation {
+            deviation_m,
+            deviation_deg: 0.0,
+        });
+    }
+
+    Ok(SolveResult {
+        transform,
+        deviation_m,
+        deviation_deg: 0.0,
+    })
+}
+
 fn calibrate_rotation(samples: &[SampleD]) -> Result<Rotation3<f64>, SolverError> {
     let mut deltas = Vec::new();
 
@@ -366,6 +429,21 @@ mod tests {
         assert!(angle_error < 2.0, "angle error {angle_error}");
         assert!(result.deviation_m < 0.05);
         assert!(result.deviation_deg < 2.0);
+    }
+
+    #[test]
+    fn translation_only_keeps_rotation() {
+        let truth = truth();
+        let samples = samples(200, truth);
+        let stale = Transform {
+            position: [1.0, -2.0, 3.0],
+            orientation: truth.orientation,
+        };
+
+        let result = solve_translation(&samples, stale).expect("translation result");
+        assert_eq!(result.transform.orientation, truth.orientation);
+        assert!(result.transform.position_distance(&truth) < 1e-4);
+        assert!(result.deviation_m < 1e-4);
     }
 
     #[test]

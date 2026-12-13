@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::mpsc::{self, Receiver};
 use tracker_hub_protocol::{
-    Calibrate, CalibrationStatus, CancelCalibration, ErrorPayload, MessageType, SetEnabled,
+    Calibrate, CalibrationStatus, CancelCalibration, ErrorPayload, MessageType, Pose,
+    REFERENCE_FLAG_HMD, REFERENCE_FLAG_LEFT, REFERENCE_FLAG_RIGHT, ReferenceFrame, SetEnabled,
     TrackerInfo, TrackerList, TrackerPose, TrackerRemoved, TrackerStateUpdate, Welcome,
     decode_cbor, read_frame,
 };
@@ -26,6 +27,7 @@ enum UiKey {
     Hmd,
     Left,
     Right,
+    Translate,
     Toggle,
     Cancel,
 }
@@ -86,6 +88,8 @@ struct State {
     trackers: Vec<TrackerInfo>,
     poses: HashMap<u16, (TrackerPose, Instant)>,
     calibrations: BTreeMap<String, CalibrationStatus>,
+    reference: Option<ReferenceFrame>,
+    last_reference: String,
     selected: usize,
     status: String,
 }
@@ -97,6 +101,8 @@ impl State {
             trackers: trackers.trackers,
             poses: HashMap::new(),
             calibrations: BTreeMap::new(),
+            reference: None,
+            last_reference: "hmd".to_string(),
             selected: 0,
             status: "ready".to_string(),
         }
@@ -118,13 +124,21 @@ impl State {
                     self.selected += 1;
                 }
             }
-            UiKey::Hmd => self.start_calibration("hmd", writer, sequence).await?,
+            UiKey::Hmd => {
+                self.start_calibration("hmd", "one_shot", writer, sequence)
+                    .await?
+            }
             UiKey::Left => {
-                self.start_calibration("left_controller", writer, sequence)
+                self.start_calibration("left_controller", "one_shot", writer, sequence)
                     .await?
             }
             UiKey::Right => {
-                self.start_calibration("right_controller", writer, sequence)
+                self.start_calibration("right_controller", "one_shot", writer, sequence)
+                    .await?
+            }
+            UiKey::Translate => {
+                let reference = self.last_reference.clone();
+                self.start_calibration(&reference, "translation_only", writer, sequence)
                     .await?
             }
             UiKey::Toggle => self.toggle_enabled(writer, sequence).await?,
@@ -140,6 +154,7 @@ impl State {
     async fn start_calibration(
         &mut self,
         reference: &str,
+        mode: &str,
         writer: &mut OwnedWriteHalf,
         sequence: &mut u64,
     ) -> anyhow::Result<()> {
@@ -159,14 +174,22 @@ impl State {
             group,
             tracker: id.clone(),
             reference: reference.to_string(),
-            mode: "one_shot".to_string(),
+            mode: mode.to_string(),
             samples: None,
             reset: false,
         };
         send_cbor(writer, MessageType::CALIBRATE, sequence, &request).await?;
-        self.status = format!(
-            "calibrating {id} against {reference}: hold the tracker and the reference together"
-        );
+        self.last_reference = reference.to_string();
+
+        if mode == "translation_only" {
+            self.status = format!(
+                "refining the offset of {id} with {reference}; the rotation from the previous calibration is kept"
+            );
+        } else {
+            self.status = format!(
+                "calibrating {id} against {reference}: hold the tracker and the reference together"
+            );
+        }
         Ok(())
     }
 
@@ -242,6 +265,11 @@ impl State {
                 if let Ok(pose) = TrackerPose::decode(&frame.payload) {
                     self.poses
                         .insert(pose.tracker_index, (pose, Instant::now()));
+                }
+            }
+            MessageType::REFERENCE_FRAME => {
+                if let Ok(reference) = ReferenceFrame::decode(&frame.payload) {
+                    self.reference = Some(reference);
                 }
             }
             MessageType::CALIBRATION_STATUS => {
@@ -365,6 +393,41 @@ impl State {
             writeln!(out, "selected: -")?;
         }
 
+        if let Some(reference) = &self.reference {
+            writeln!(out)?;
+            writeln!(out, "{}", "Reference".bold())?;
+            write_reference_pose(
+                &mut out,
+                "hmd",
+                &reference.hmd,
+                reference.flags & REFERENCE_FLAG_HMD != 0,
+            )?;
+            write_reference_pose(
+                &mut out,
+                "left",
+                &reference.left,
+                reference.flags & REFERENCE_FLAG_LEFT != 0,
+            )?;
+            write_reference_pose(
+                &mut out,
+                "right",
+                &reference.right,
+                reference.flags & REFERENCE_FLAG_RIGHT != 0,
+            )?;
+
+            if reference.flags & REFERENCE_FLAG_LEFT != 0
+                && let Some(tracker) = self.selected_tracker()
+                && let Some((pose, _)) = self.poses.get(&tracker.index)
+            {
+                let distance = position_distance(pose.pose.position, reference.left.position);
+                let angle = quaternion_angle(pose.pose.orientation, reference.left.orientation);
+                writeln!(
+                    out,
+                    "  selected vs left: {distance:.3} m / {angle:.1} deg (should stay steady while held together)"
+                )?;
+            }
+        }
+
         writeln!(out)?;
         writeln!(out, "{}", "Calibration".bold())?;
         if self.calibrations.is_empty() {
@@ -392,6 +455,8 @@ impl State {
             );
             if status.state == "failed" {
                 writeln!(out, "{}", line.red())?;
+            } else if status.state == "degraded" {
+                writeln!(out, "{}", line.yellow())?;
             } else if status.state == "calibrated" {
                 writeln!(out, "{}", line.green())?;
             } else {
@@ -407,13 +472,36 @@ impl State {
         )?;
         writeln!(
             out,
-            "[c] cancel calibration   [j/k or up/down] select   [q] quit"
+            "[t] refine offset (translation only)   [c] cancel calibration   [j/k or up/down] select   [q] quit"
         )?;
         writeln!(out, "status: {}", self.status)?;
 
         out.flush()?;
         Ok(())
     }
+}
+
+fn write_reference_pose(
+    out: &mut impl Write,
+    name: &str,
+    pose: &Pose,
+    valid: bool,
+) -> std::io::Result<()> {
+    if valid {
+        let [x, y, z] = pose.position;
+        writeln!(out, "  {name:<5} x={x:>7.3}  y={y:>7.3}  z={z:>7.3}")
+    } else {
+        writeln!(out, "  {name:<5} -")
+    }
+}
+
+fn position_distance(a: [f32; 3], b: [f32; 3]) -> f32 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+fn quaternion_angle(a: [f32; 4], b: [f32; 4]) -> f32 {
+    let dot: f32 = a.iter().zip(b.iter()).map(|(x, y)| x * y).sum();
+    2.0 * dot.abs().clamp(0.0, 1.0).acos().to_degrees()
 }
 
 struct TerminalGuard;
@@ -458,6 +546,7 @@ fn spawn_input(stop: Arc<AtomicBool>) -> Receiver<UiKey> {
                 KeyCode::Char('h') => Some(UiKey::Hmd),
                 KeyCode::Char('l') => Some(UiKey::Left),
                 KeyCode::Char('r') => Some(UiKey::Right),
+                KeyCode::Char('t') => Some(UiKey::Translate),
                 KeyCode::Char('e') => Some(UiKey::Toggle),
                 KeyCode::Char('c') => Some(UiKey::Cancel),
                 KeyCode::Up | KeyCode::Char('k') => Some(UiKey::Up),

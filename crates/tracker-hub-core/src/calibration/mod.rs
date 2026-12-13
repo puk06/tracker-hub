@@ -29,6 +29,7 @@ pub enum CalibrationMode {
     None,
     OneShot,
     Continuous,
+    TranslationOnly,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -180,9 +181,13 @@ impl CalibrationManager {
                     .into_iter()
                     .map(|(id, group)| {
                         let state = match group.state {
-                            CalibrationState::Calibrating | CalibrationState::Failed => {
-                                CalibrationState::Uncalibrated
+                            CalibrationState::Calibrating => CalibrationState::Uncalibrated,
+                            CalibrationState::Failed
+                                if group.transform != Transform::identity() =>
+                            {
+                                CalibrationState::Degraded
                             }
+                            CalibrationState::Failed => CalibrationState::Uncalibrated,
                             state => state,
                         };
 
@@ -194,7 +199,11 @@ impl CalibrationManager {
                             calibration_tracker: group.calibration_tracker,
                             deviation_m: group.deviation_m,
                             deviation_deg: group.deviation_deg,
-                            message: String::new(),
+                            message: if state == CalibrationState::Degraded {
+                                "previous calibration loaded; last recalibration failed".to_string()
+                            } else {
+                                String::new()
+                            },
                             dirty: false,
                             ..Default::default()
                         };
@@ -282,6 +291,24 @@ impl CalibrationManager {
                 group.state = CalibrationState::Calibrating;
                 group.message =
                     "Continuous calibration active. Keep the tracker firmly attached.".to_string();
+            }
+            "translation_only" | "translation" | "position" => {
+                if group.transform == Transform::identity() {
+                    group.state = CalibrationState::Failed;
+                    group.message =
+                        "run a full one-shot calibration first; translation-only keeps its rotation"
+                            .to_string();
+                    return status(&request.group, group);
+                }
+
+                group.mode = CalibrationMode::TranslationOnly;
+                group.state = CalibrationState::Calibrating;
+                group.required_samples = request.samples.unwrap_or(500).clamp(50, 5000) as usize;
+                group.deviation_m = 0.0;
+                group.deviation_deg = 0.0;
+                group.message =
+                    "Hold the calibration tracker and the reference device together; only the offset is updated."
+                        .to_string();
             }
             other => {
                 group.state = CalibrationState::Failed;
@@ -433,13 +460,15 @@ impl CalibrationManager {
         let tracker_pose = Transform::from_pose(pose);
 
         match mode {
-            CalibrationMode::OneShot => {
-                let (samples, required, should_solve, report) = {
+            CalibrationMode::OneShot | CalibrationMode::TranslationOnly => {
+                let (samples, required, should_solve, report, translation_only, rotation) = {
                     let mut groups = self.groups.write().await;
                     let group = groups.get_mut(group_id)?;
 
-                    if group.mode != CalibrationMode::OneShot
-                        || group.state != CalibrationState::Calibrating
+                    if !matches!(
+                        group.mode,
+                        CalibrationMode::OneShot | CalibrationMode::TranslationOnly
+                    ) || group.state != CalibrationState::Calibrating
                     {
                         return None;
                     }
@@ -478,15 +507,52 @@ impl CalibrationManager {
                         group.required_samples,
                         should_solve,
                         report,
+                        group.mode == CalibrationMode::TranslationOnly,
+                        group.transform,
                     )
                 };
 
                 if should_solve {
                     let samples_for_solve = samples.clone();
-                    let result =
+                    let samples_for_fallback = samples.clone();
+                    let result = if translation_only {
+                        tokio::task::spawn_blocking(move || {
+                            solver::solve_translation(&samples_for_solve, rotation)
+                        })
+                        .await
+                        .unwrap_or(Err(solver::SolverError::InvalidTranslation))
+                    } else {
                         tokio::task::spawn_blocking(move || solver::solve(&samples_for_solve))
                             .await
-                            .unwrap_or(Err(solver::SolverError::InvalidTranslation));
+                            .unwrap_or(Err(solver::SolverError::InvalidTranslation))
+                    };
+
+                    // A controller reference often has good positions but
+                    // noisy orientation while the tracker is held against it.
+                    // Keep the rotation from the previous calibration and
+                    // update only the offset when that is the failure mode.
+                    let (result, used_fallback) = match result {
+                        Err(solver::SolverError::LargeDeviation {
+                            deviation_m,
+                            deviation_deg,
+                        }) if !translation_only
+                            && deviation_m <= 0.25
+                            && deviation_deg > 60.0
+                            && rotation.angle_to(&Transform::identity()) > 1.0 =>
+                        {
+                            match solver::solve_translation(&samples_for_fallback, rotation) {
+                                Ok(fallback) => (Ok(fallback), true),
+                                Err(_) => (
+                                    Err(solver::SolverError::LargeDeviation {
+                                        deviation_m,
+                                        deviation_deg,
+                                    }),
+                                    false,
+                                ),
+                            }
+                        }
+                        other => (other, false),
+                    };
 
                     {
                         let mut groups = self.groups.write().await;
@@ -497,22 +563,42 @@ impl CalibrationManager {
                             Ok(result) => {
                                 group.transform = result.transform;
                                 group.state = CalibrationState::Calibrated;
-                                group.mode = CalibrationMode::OneShot;
                                 group.deviation_m = result.deviation_m;
                                 group.deviation_deg = result.deviation_deg;
-                                group.message = format!(
-                                    "Calibration complete: {:.2} cm, {:.1} deg",
-                                    result.deviation_m * 100.0,
-                                    result.deviation_deg
-                                );
+                                group.message = if translation_only {
+                                    format!(
+                                        "Offset updated: {:.2} cm (rotation kept from the previous calibration)",
+                                        result.deviation_m * 100.0
+                                    )
+                                } else if used_fallback {
+                                    format!(
+                                        "Calibration complete: offset {:.2} cm; orientation was unreliable, kept the previous rotation",
+                                        result.deviation_m * 100.0
+                                    )
+                                } else {
+                                    format!(
+                                        "Calibration complete: {:.2} cm, {:.1} deg",
+                                        result.deviation_m * 100.0,
+                                        result.deviation_deg
+                                    )
+                                };
                                 group.dirty = true;
                                 group.last_save = Instant::now();
                             }
                             Err(e) => {
-                                group.state = CalibrationState::Failed;
-                                group.message = format!("Calibration failed: {e}");
-                                group.deviation_m = 0.0;
-                                group.deviation_deg = 0.0;
+                                if group.transform == Transform::identity() {
+                                    group.state = CalibrationState::Failed;
+                                    group.message = format!("Calibration failed: {e}");
+                                    group.deviation_m = 0.0;
+                                    group.deviation_deg = 0.0;
+                                } else {
+                                    // The previous calibration is still applied;
+                                    // mark it degraded until a retry succeeds.
+                                    group.state = CalibrationState::Degraded;
+                                    group.message = format!(
+                                        "Recalibration failed: {e}; keeping the previous calibration"
+                                    );
+                                }
                             }
                         }
                     }
@@ -852,6 +938,54 @@ mod tests {
             .await;
         let expected = truth().compose(&tracker_pose(10));
         assert!(Transform::from_pose(&applied).deviation(&expected).0 < 0.05);
+    }
+
+    #[tokio::test]
+    async fn translation_only_keeps_rotation() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = CalibrationManager::load(&dir.path().join("calibrations.json"))
+            .await
+            .unwrap();
+
+        // Establish a full calibration first.
+        manager
+            .start(Calibrate {
+                group: "test:default".to_string(),
+                tracker: "test:default/T".to_string(),
+                reference: "hmd".to_string(),
+                mode: "one_shot".to_string(),
+                samples: Some(200),
+                reset: true,
+            })
+            .await;
+        feed(&manager, 200, truth(), 0, ReferenceDevice::Hmd).await;
+
+        // Move the reference point and refine only the offset.
+        let moved = Transform {
+            position: [0.6, 1.0, -0.2],
+            orientation: truth().orientation,
+        };
+        let start = manager
+            .start(Calibrate {
+                group: "test:default".to_string(),
+                tracker: "test:default/T".to_string(),
+                reference: "hmd".to_string(),
+                mode: "translation_only".to_string(),
+                samples: Some(200),
+                reset: false,
+            })
+            .await;
+        assert_eq!(start.state, "calibrating");
+
+        feed(&manager, 200, moved, 3_000_000_000, ReferenceDevice::Hmd).await;
+
+        let status = manager.status("test:default").await.unwrap();
+        assert_eq!(status.state, "calibrated", "{status:?}");
+        assert!(status.message.contains("rotation kept"), "{status:?}");
+
+        let transform = manager.transform("test:default").await.unwrap();
+        assert!(transform.position_distance(&moved) < 0.01);
+        assert!(transform.angle_to(&moved) < 0.5);
     }
 
     #[tokio::test]

@@ -157,10 +157,17 @@ so this can be added without a breaking change.
 | `none` | Development, or a source already in the reference frame | Identity transform |
 | `one_shot` | Normal setup | Fixed transform |
 | `continuous` | A tracker permanently attached to the HMD | Smoothly updated transform |
+| `translation_only` | The reference device's orientation is noisy, but its position is reliable | Rotation kept from the previous calibration; offset updated |
 
 A group can start in `one_shot` and later switch to `continuous` without
 recalibrating from scratch, provided the same calibration tracker is still
 attached.
+
+`translation_only` is a fallback for controller references. It requires an
+existing calibration, keeps that calibration's rotation, and computes the
+offset from the sampled positions only. This is useful when the tracker or the
+reference device is handled in a way that makes orientation tracking noisy but
+position tracking stays accurate. It cannot determine a rotation on its own.
 
 ## 6. One-shot sampled method
 

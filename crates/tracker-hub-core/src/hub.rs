@@ -28,6 +28,7 @@ pub enum HubEvent {
     TrackerState(TrackerStateUpdate),
     TrackerPose(TrackerPose),
     CalibrationStatus(CalibrationStatus),
+    ReferenceFrame(ReferenceFrame),
 }
 
 pub struct Hub {
@@ -266,6 +267,10 @@ impl Hub {
         }
 
         let send_poses = hello.poses;
+        let send_reference_frames = hello
+            .features
+            .iter()
+            .any(|feature| feature == "reference_frames");
         let mut events = self.events.subscribe();
 
         loop {
@@ -294,6 +299,16 @@ impl Hub {
                         .await?;
                     }
                     Ok(HubEvent::TrackerPose(_)) => {}
+                    Ok(HubEvent::ReferenceFrame(frame)) if send_reference_frames => {
+                        send_binary(
+                            &mut writer,
+                            MessageType::REFERENCE_FRAME,
+                            &mut sequence,
+                            &frame.encode(),
+                        )
+                        .await?;
+                    }
+                    Ok(HubEvent::ReferenceFrame(_)) => {}
                     Ok(HubEvent::CalibrationStatus(status)) => {
                         send_cbor(
                             &mut writer,
@@ -326,6 +341,7 @@ impl Hub {
                     match frame.message_type {
                         MessageType::REFERENCE_FRAME => {
                             let frame = ReferenceFrame::decode(&frame.payload)?;
+                            let _ = self.events.send(HubEvent::ReferenceFrame(frame));
                             for status in self.calibration.on_reference_frame(frame).await {
                                 let _ = self.events.send(HubEvent::CalibrationStatus(status));
                             }
