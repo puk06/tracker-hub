@@ -19,6 +19,7 @@ WiVRn through one small, versioned protocol.
 | Fake backend | Implemented: moving trackers, enable/power handling |
 | End-to-end test | Implemented: backend → core → consumer pose flow |
 | WiVRn adapter | Implemented in the local WiVRn fork; validated against the fake backend, pending real-headset testing |
+| Legacy VUT removal | Done in the local WiVRn fork; VUT-specific code, settings, bridge, and calibrate helper are gone |
 | VUT backend | Implemented in [`tracker-hub-vut`](../tracker-hub-vut); builds and connects to the Hub, pending real-tracker testing |
 | Backend supervision | Implemented: config-driven spawn, restart with backoff, SIGTERM shutdown |
 | Calibration engine | Implemented: one-shot sampled solver + continuous offset; synthetic and end-to-end tests pass |

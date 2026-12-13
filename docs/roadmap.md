@@ -225,6 +225,6 @@ Acceptance:
 - [ ] VUT backend with real trackers.
 - [x] xrizer metadata/connection patch.
 - [x] Config-driven backend supervision.
+- [x] VUT-specific code removed from WiVRn.
 - [ ] SteamVR role assignment testing.
-- [ ] VUT-specific code removed from WiVRn.
 - [ ] Documentation for installation and recovery.

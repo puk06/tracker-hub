@@ -18,8 +18,8 @@ reference poses. Tracker Hub does everything else.
 > `server/driver/tracker_hub_protocol.*`, `tracker_hub_client.*`,
 > `wivrn_external_tracker.*`, and `tracker_hub_source.*`. It is validated
 > against the fake backend through a standalone client test. The legacy VUT
-> path remains during the migration and will be removed after the VUT backend
-> is available.
+> path has been removed from WiVRn; VUT support lives in the separate
+> `tracker-hub-vut` backend.
 
 - [1. Current WiVRn code](#1-current-wivrn-code)
 - [2. Target design](#2-target-design)
