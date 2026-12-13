@@ -7,6 +7,10 @@ It is a **separate project** because it links HTC's Ultimate Tracker SDK and
 because the SDK and VIVE Hub need exclusive access to the tracker dongle.
 Tracker Hub core does not link the SDK.
 
+> **Implementation:** [`tracker-hub-vut`](../tracker-hub-vut). It builds and
+> connects to the Hub; real-tracker and VIVE Hub exclusivity testing is
+> pending hardware access.
+
 - [1. Responsibilities](#1-responsibilities)
 - [2. Relationship to the existing bridge](#2-relationship-to-the-existing-bridge)
 - [3. SDK integration](#3-sdk-integration)

@@ -78,6 +78,10 @@ Acceptance:
 
 ## Phase 3: VUT backend
 
+**Status:** implemented in the separate [`tracker-hub-vut`](../tracker-hub-vut)
+project. It builds, connects to the Hub, and speaks the backend protocol.
+Real-tracker and VIVE Hub exclusivity testing is pending hardware access.
+
 Deliverables:
 
 - `tracker-hub-vut` project linking the HTC SDK.
