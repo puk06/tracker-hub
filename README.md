@@ -30,8 +30,8 @@ WiVRn through one small, versioned protocol.
 
 Upstream WiVRn has no VIVE Ultimate Tracker support. The trackers are useful
 for PC-driven body tracking, but they are not exposed by the headset runtime:
-they connect through the VUT dongle and the HTC SDK. For standalone headsets
-such as Quest, a PC-side bridge is the only way to use them at all.
+they connect through the VUT dongle and the HTC SDK. A PC-side bridge can
+expose them to standalone headsets such as Quest.
 
 The first implementation was added in a WiVRn fork. It worked, but the
 VUT-specific code and policy leaked into the VR runtime:
