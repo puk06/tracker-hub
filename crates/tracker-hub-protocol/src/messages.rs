@@ -19,6 +19,10 @@ fn default_reference_space() -> String {
     "hmd_origin".to_string()
 }
 
+fn default_reference_device() -> String {
+    "hmd".to_string()
+}
+
 fn default_clock() -> String {
     "monotonic".to_string()
 }
@@ -154,7 +158,7 @@ pub struct SetRole {
 pub struct Calibrate {
     pub group: String,
     pub tracker: String,
-    #[serde(default = "default_reference_space")]
+    #[serde(default = "default_reference_device")]
     pub reference: String,
     pub mode: String,
     #[serde(default)]

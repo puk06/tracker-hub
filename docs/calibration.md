@@ -11,6 +11,11 @@ The math follows the proven approach used by
 The exact conventions must be validated against those implementations with
 synthetic data before shipping.
 
+> **Implementation:** one-shot and continuous calibration live in
+> `crates/tracker-hub-core/src/calibration/`. Synthetic solver tests and an
+> end-to-end test (backend → core → consumer) pass. The mount-offset caveat
+> below still applies, and real-hardware tuning is pending.
+
 - [1. Goals](#1-goals)
 - [2. Frames, clocks, and notation](#2-frames-clocks-and-notation)
 - [3. Calibration groups](#3-calibration-groups)

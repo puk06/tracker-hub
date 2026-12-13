@@ -155,7 +155,7 @@ impl BackendTrackerPose {
 }
 
 /// HMD and controller poses used for calibration.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ReferenceFrame {
     pub time_ns: i64,
     pub reference_space: u32,

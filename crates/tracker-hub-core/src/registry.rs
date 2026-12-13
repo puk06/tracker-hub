@@ -264,6 +264,10 @@ impl Registry {
             .and_then(|id| inner.trackers.get(id))
             .map(|tracker| tracker.group.clone())
     }
+
+    pub async fn tracker_id_for_index(&self, index: u16) -> Option<String> {
+        self.inner.read().await.by_index.get(&index).cloned()
+    }
 }
 
 fn allocate_index(inner: &mut Inner) -> u16 {

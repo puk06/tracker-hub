@@ -1,4 +1,4 @@
-use crate::calibration::CalibrationStore;
+use crate::calibration::CalibrationManager;
 use crate::config::Config;
 use crate::registry::Registry;
 use crate::state::StateStore;
@@ -33,7 +33,7 @@ pub struct Hub {
     config: Config,
     registry: Arc<Registry>,
     state: Arc<StateStore>,
-    calibration: Arc<CalibrationStore>,
+    calibration: Arc<CalibrationManager>,
     events: broadcast::Sender<HubEvent>,
     backend_controls: RwLock<HashMap<String, mpsc::Sender<BackendControl>>>,
     session_id: String,
@@ -42,11 +42,11 @@ pub struct Hub {
 impl Hub {
     pub async fn new(config: Config) -> anyhow::Result<Self> {
         let state = Arc::new(StateStore::load(config.state_path.clone()).await?);
-        let calibration = match CalibrationStore::load(&config.calibrations_path).await {
+        let calibration = match CalibrationManager::load(&config.calibrations_path).await {
             Ok(store) => Arc::new(store),
             Err(e) => {
                 warn!("could not load calibrations: {e:#}");
-                Arc::new(CalibrationStore::default())
+                Arc::new(CalibrationManager::new(config.calibrations_path.clone()))
             }
         };
 
@@ -210,6 +210,16 @@ impl Hub {
         )
         .await?;
 
+        for status in self.calibration.statuses().await {
+            send_cbor(
+                &mut writer,
+                MessageType::CALIBRATION_STATUS,
+                &mut sequence,
+                &status,
+            )
+            .await?;
+        }
+
         let send_poses = hello.poses;
         let mut events = self.events.subscribe();
 
@@ -271,12 +281,9 @@ impl Hub {
                     match frame.message_type {
                         MessageType::REFERENCE_FRAME => {
                             let frame = ReferenceFrame::decode(&frame.payload)?;
-                            debug!(
-                                time_ns = frame.time_ns,
-                                space = frame.reference_space,
-                                flags = frame.flags,
-                                "reference frame"
-                            );
+                            for status in self.calibration.on_reference_frame(frame).await {
+                                let _ = self.events.send(HubEvent::CalibrationStatus(status));
+                            }
                         }
                         MessageType::SET_ENABLED => {
                             let request: SetEnabled = decode_cbor(&frame.payload)?;
@@ -312,12 +319,7 @@ impl Hub {
                         }
                         MessageType::CANCEL_CALIBRATION => {
                             let request: CancelCalibration = decode_cbor(&frame.payload)?;
-                            let status = CalibrationStatus {
-                                group: request.group,
-                                state: "idle".to_string(),
-                                message: "no calibration is running".to_string(),
-                                ..Default::default()
-                            };
+                            let status = self.calibration.cancel(&request.group).await;
                             send_cbor(
                                 &mut writer,
                                 MessageType::CALIBRATION_STATUS,
@@ -518,8 +520,22 @@ impl Hub {
             .group_for_index(index)
             .await
             .unwrap_or_default();
+        let tracker_id = self
+            .registry
+            .tracker_id_for_index(index)
+            .await
+            .unwrap_or_default();
+
+        if let Some(status) = self
+            .calibration
+            .on_tracker_pose(&group, &tracker_id, &pose.pose, pose.time_ns)
+            .await
+        {
+            let _ = self.events.send(HubEvent::CalibrationStatus(status));
+        }
+
         let (calibrated, linear_velocity, angular_velocity) =
-            match self.calibration.get(&group).await {
+            match self.calibration.transform(&group).await {
                 Some(transform) => (
                     transform.apply_pose(&pose.pose),
                     transform.rotate_vector(pose.linear_velocity),
@@ -648,16 +664,7 @@ impl Hub {
     }
 
     async fn handle_calibrate(&self, request: Calibrate) -> CalibrationStatus {
-        CalibrationStatus {
-            group: request.group,
-            state: "uncalibrated".to_string(),
-            progress: 0.0,
-            samples: 0,
-            required: request.samples.unwrap_or(500),
-            deviation_m: 0.0,
-            deviation_deg: 0.0,
-            message: "calibration is not implemented in this build".to_string(),
-        }
+        self.calibration.start(request).await
     }
 
     async fn send_backend_control(&self, control: BackendControl) {

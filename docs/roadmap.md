@@ -104,6 +104,10 @@ Acceptance:
 
 ## Phase 4: Calibration
 
+**Status:** implemented. One-shot sampled calibration, continuous offset,
+reference pairing, persistence, calibration status, and an end-to-end
+backend → core → consumer test are in place. Real-headset tuning is pending.
+
 Deliverables:
 
 - Calibration group model and persistence.
@@ -188,9 +192,9 @@ Acceptance:
 - [x] Fake backend and mock consumer tests.
 - [x] WiVRn external tracker slots with identity transform.
 - [x] Persistent roles and enable state.
+- [x] One-shot calibration.
+- [x] Continuous calibration.
 - [ ] VUT backend with real trackers.
-- [ ] One-shot calibration.
-- [ ] Continuous calibration.
 - [ ] xrizer metadata/connection patch.
 - [ ] VUT-specific code removed from WiVRn.
 - [ ] Documentation for installation and recovery.

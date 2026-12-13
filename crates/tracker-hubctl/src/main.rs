@@ -92,6 +92,20 @@ async fn main() -> anyhow::Result<()> {
             );
             println!("trackers: {}", trackers.trackers.len());
             print_trackers(&trackers);
+
+            for status in read_calibrations(&mut reader, Duration::from_millis(300)).await {
+                println!(
+                    "calibration {}: {} ({:.0}%, {}/{}) {:.2} cm, {:.1} deg - {}",
+                    status.group,
+                    status.state,
+                    status.progress * 100.0,
+                    status.samples,
+                    status.required,
+                    status.deviation_m * 100.0,
+                    status.deviation_deg,
+                    status.message
+                );
+            }
         }
         Command::List => {
             print_trackers(&trackers);
@@ -149,16 +163,44 @@ async fn main() -> anyhow::Result<()> {
                 samples,
                 reset: false,
             };
+            let continuous = request.mode == "continuous";
+
+            // The server sends existing calibration statuses right after the
+            // tracker list. Drain them so the first status we read is the
+            // response to this request.
+            let _ = read_calibrations(&mut reader, Duration::from_millis(100)).await;
+
             send_cbor(&mut writer, MessageType::CALIBRATE, &mut sequence, &request).await?;
-            let status: CalibrationStatus =
-                decode_expected(&mut reader, MessageType::CALIBRATION_STATUS).await?;
-            println!(
-                "{}: {} ({:.0}%) {}",
-                status.group,
-                status.state,
-                status.progress * 100.0,
-                status.message
-            );
+
+            loop {
+                let status: CalibrationStatus = match tokio::time::timeout(
+                    Duration::from_secs(60),
+                    decode_expected(&mut reader, MessageType::CALIBRATION_STATUS),
+                )
+                .await
+                {
+                    Ok(result) => result?,
+                    Err(_) => {
+                        anyhow::bail!("timed out waiting for calibration status");
+                    }
+                };
+
+                println!(
+                    "{}: {} ({:.0}%, {}/{}) {:.2} cm, {:.1} deg - {}",
+                    status.group,
+                    status.state,
+                    status.progress * 100.0,
+                    status.samples,
+                    status.required,
+                    status.deviation_m * 100.0,
+                    status.deviation_deg,
+                    status.message
+                );
+
+                if status.state != "calibrating" || continuous {
+                    break;
+                }
+            }
         }
     }
 
@@ -249,6 +291,33 @@ async fn decode_expected<T: serde::de::DeserializeOwned>(
             return Ok(decode_cbor(&frame.payload)?);
         }
     }
+}
+
+async fn read_calibrations(
+    reader: &mut tokio::net::unix::OwnedReadHalf,
+    window: Duration,
+) -> Vec<CalibrationStatus> {
+    let deadline = tokio::time::Instant::now() + window;
+    let mut statuses = Vec::new();
+
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+
+        match tokio::time::timeout(remaining, read_frame(reader)).await {
+            Ok(Ok(frame)) if frame.message_type == MessageType::CALIBRATION_STATUS => {
+                if let Ok(status) = decode_cbor::<CalibrationStatus>(&frame.payload) {
+                    statuses.push(status);
+                }
+            }
+            Ok(Ok(_)) => {}
+            _ => break,
+        }
+    }
+
+    statuses
 }
 
 async fn wait_for_state(

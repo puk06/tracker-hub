@@ -21,7 +21,7 @@ WiVRn through one small, versioned protocol.
 | WiVRn adapter | Implemented in the local WiVRn fork; validated against the fake backend, pending real-headset testing |
 | VUT backend | Implemented in [`tracker-hub-vut`](../tracker-hub-vut); builds and connects to the Hub, pending real-tracker testing |
 | Backend supervision | Not yet; backends are started manually |
-| Calibration engine | Not yet; saved transforms are applied if present |
+| Calibration engine | Implemented: one-shot sampled solver + continuous offset; synthetic and end-to-end tests pass |
 | xrizer patch | Not yet |
 
 ## Why this project exists
@@ -154,6 +154,25 @@ Run the test suite with:
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
+
+## Calibration
+
+With a real tracker backend and WiVRn sending reference poses, calibrate a
+group by holding the selected tracker against the HMD:
+
+```sh
+tracker-hubctl calibrate vut:default vut:default/<serial> \
+  --reference hmd --mode one_shot
+tracker-hubctl status
+```
+
+For a tracker firmly attached to the HMD, use `--mode continuous` after a
+one-shot calibration. The calibration is saved to
+`$XDG_CONFIG_HOME/tracker-hub/calibrations.json` and re-applied when the Hub
+starts.
+
+The fake backend does not emulate a matching HMD reference stream, so use the
+`calibration_e2e` test for a hardware-free end-to-end check.
 
 ## Repository layout
 
