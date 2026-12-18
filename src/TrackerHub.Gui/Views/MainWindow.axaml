@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TrackerHub.Gui.ViewModels"
+        xmlns:panels="using:TrackerHub.Gui.Views.Panels"
+        x:Class="TrackerHub.Gui.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Width="1120" Height="770" MinWidth="920" MinHeight="620"
+        Title="Tracker Hub"
+        Background="{DynamicResource Background.Window}"
+        KeyDown="OnKeyDown">
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="14" RowSpacing="10">
+        <!-- Header -->
+        <Border Grid.Row="0" Classes="card" Padding="14,10">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                <TextBlock Classes="h1" Text="Tracker Hub" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="{Binding VersionText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Classes="muted" Text="{Binding SessionText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Ellipse Classes="dot" Classes.on="{Binding IsConnected}" />
+                    <TextBlock Classes="state" Classes.calibrated="{Binding IsConnected}" Text="{Binding ConnectionText}" FontWeight="SemiBold" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Content: each panel has its own ViewModel (DataContext) -->
+        <Grid Grid.Row="1" ColumnDefinitions="390,*" ColumnSpacing="10">
+            <Grid Grid.Column="0" RowDefinitions="*,Auto" RowSpacing="10">
+                <panels:TrackerListPanel Grid.Row="0" DataContext="{Binding TrackerListVM}" />
+                <panels:CalibrationControlPanel Grid.Row="1" DataContext="{Binding CalibrationVM}" />
+            </Grid>
+
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="10">
+                    <panels:TrackerDetailPanel DataContext="{Binding DetailVM}" />
+                    <panels:PosePanel DataContext="{Binding PoseVM}" />
+                    <panels:ReferencePanel DataContext="{Binding ReferenceVM}" />
+                    <panels:CalibrationGroupsPanel DataContext="{Binding CalibrationGroupsVM}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Footer -->
+        <Border Grid.Row="2" Classes="card" Padding="12,8">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Classes="muted small" Text="status:" />
+                    <TextBlock Classes="small" Foreground="{DynamicResource Text.Body}" Text="{Binding StatusMessage}" />
+                    <TextBlock Classes="muted small" Text="|" Margin="8,0" />
+                    <TextBlock Classes="muted small" Text="hub:" />
+                    <TextBlock Classes="muted small" Text="{Binding HubMessage}" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="muted small" Margin="12,0,0,0"
+                           Text="h / l / r calibrate   •   t refine   •   e enable   •   c cancel   •   C continuous   •   q quit" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

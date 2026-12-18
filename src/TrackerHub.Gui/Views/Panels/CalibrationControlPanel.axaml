@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TrackerHub.Gui.ViewModels.Panels"
+             x:Class="TrackerHub.Gui.Views.Panels.CalibrationControlPanel"
+             x:DataType="vm:CalibrationControlViewModel">
+    <Border Classes="card">
+        <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="Calibration" />
+            <WrapPanel Orientation="Horizontal">
+                <Button Content="HMD  [h]" Command="{Binding CalibrateHmdCommand}" Margin="0,0,6,6" />
+                <Button Content="Left  [l]" Command="{Binding CalibrateLeftCommand}" Margin="0,0,6,6" />
+                <Button Content="Right  [r]" Command="{Binding CalibrateRightCommand}" Margin="0,0,6,6" />
+            </WrapPanel>
+            <WrapPanel Orientation="Horizontal">
+                <Button Content="Refine offset  [t]" Command="{Binding RefineOffsetCommand}" Margin="0,0,6,6" />
+                <Button Content="Cancel  [c]" Command="{Binding CancelCommand}" Margin="0,0,6,6" />
+            </WrapPanel>
+            <Grid ColumnDefinitions="Auto,150,Auto" ColumnSpacing="8">
+                <TextBlock Text="Samples" VerticalAlignment="Center" />
+                <NumericUpDown Grid.Column="1" Value="{Binding Samples, Mode=TwoWay}"
+                               Minimum="50" Maximum="5000" Increment="50" FormatString="0" />
+                <TextBlock Grid.Column="2" Classes="muted small" Text="(one-shot / refine)" VerticalAlignment="Center" />
+            </Grid>
+            <CheckBox IsChecked="{Binding Continuous, Mode=TwoWay}" Content="Continuous (tracker attached to the reference)" />
+            <TextBlock Classes="muted small" TextWrapping="Wrap"
+                       Text="Hold the tracker and the reference device together. Keep the tracker's cameras unobstructed." />
+        </StackPanel>
+    </Border>
+</UserControl>

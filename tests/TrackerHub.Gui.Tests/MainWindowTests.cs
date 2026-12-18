@@ -1,12 +1,16 @@
+using System.Windows.Input;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using ReactiveUI;
+using ReactiveUI.Avalonia;
 using TrackerHub.Client;
 using TrackerHub.Core;
 using TrackerHub.FakeBackend;
 using TrackerHub.Gui;
 using TrackerHub.Gui.ViewModels;
+using TrackerHub.Gui.Views;
 using Xunit;
 
 [assembly: AvaloniaTestApplication(typeof(TrackerHub.Gui.Tests.TestAppBuilder))]
@@ -15,7 +19,9 @@ namespace TrackerHub.Gui.Tests;
 
 public static class TestAppBuilder
 {
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions())
+        .UseReactiveUI(_ => { });
 }
 
 public class MainWindowTests
@@ -29,6 +35,9 @@ public class MainWindowTests
             Dispatcher.UIThread.RunJobs();
         }
     }
+
+    private static void Execute(IReactiveCommand command)
+        => ((ICommand)command).Execute(null);
 
     [AvaloniaFact]
     public async Task WindowShowsFakeTrackersAndDrivesCalibration()
@@ -69,40 +78,67 @@ public class MainWindowTests
 
         try
         {
-            await PumpUntilAsync(() => vm.IsConnected && vm.Trackers.Count == 2 && vm.HasPose, TimeSpan.FromSeconds(10));
+            await PumpUntilAsync(() => vm.IsConnected && vm.TrackerListVM.Items.Count == 2 && vm.PoseVM.HasPose, TimeSpan.FromSeconds(10));
             Assert.True(vm.IsConnected, $"hub message: {vm.HubMessage}");
-            Assert.Equal(2, vm.Trackers.Count);
-            Assert.NotNull(vm.SelectedTracker);
-            Assert.Equal("FAKE000", vm.SelectedTracker!.ShortId);
-            Assert.True(vm.HasPose);
-            Assert.Contains("x", vm.PosePositionText);
-            Assert.True(vm.CanAct);
-            Assert.False(vm.CanPowerOff);
+            Assert.Equal("connected", vm.ConnectionText);
+            Assert.Equal(2, vm.TrackerListVM.Items.Count);
+            Assert.NotNull(vm.TrackerListVM.SelectedTracker);
+            Assert.Equal("FAKE000", vm.TrackerListVM.SelectedTracker!.ShortId);
+            Assert.True(vm.DetailVM.HasTracker);
+            Assert.Same(vm.TrackerListVM.SelectedTracker, vm.DetailVM.Tracker);
+            Assert.True(vm.PoseVM.HasPose);
+            Assert.Contains("x", vm.PoseVM.PositionText);
+            Assert.True(vm.DetailVM.CanEdit);
+            Assert.False(vm.DetailVM.CanPowerOff);
+            Assert.True(vm.CalibrationVM.CanCalibrate);
+            Assert.Equal(1500m, vm.CalibrationVM.Samples);
+            Assert.Equal("none", vm.DetailVM.SelectedRole);
 
             // Calibration buttons start a one-shot calibration; the status comes back via the hub.
-            vm.CalibrateHmd();
-            await PumpUntilAsync(() => vm.Calibrations.Count == 1 && vm.Calibrations[0].State == "calibrating", TimeSpan.FromSeconds(5));
-            var calibration = Assert.Single(vm.Calibrations);
+            Execute(vm.CalibrationVM.CalibrateHmdCommand);
+            await PumpUntilAsync(
+                () => vm.CalibrationGroupsVM.Items.Count == 1 && vm.CalibrationGroupsVM.Items[0].State == "calibrating",
+                TimeSpan.FromSeconds(5));
+
+            var calibration = Assert.Single(vm.CalibrationGroupsVM.Items);
             Assert.Equal("fake:default", calibration.Group);
-            Assert.Equal(1500u, ParseRequired(calibration.Counts));
+            Assert.Equal("CALIBRATING", calibration.StateText);
+            Assert.Equal("0/1500", calibration.Counts);
+            Assert.Contains("Calibrating", vm.StatusMessage);
 
-            vm.CancelCalibration();
-            await PumpUntilAsync(() => vm.Calibrations[0].State == "uncalibrated", TimeSpan.FromSeconds(5));
-            Assert.Contains("cancelled", vm.Calibrations[0].Message);
+            Execute(vm.CalibrationVM.CancelCommand);
+            await PumpUntilAsync(() => vm.CalibrationGroupsVM.Items[0].State == "uncalibrated", TimeSpan.FromSeconds(5));
+            Assert.Contains("cancelled", vm.CalibrationGroupsVM.Items[0].Message);
 
-            // Role and enable changes round-trip through the hub.
-            vm.ApplyRole("left_foot");
-            await PumpUntilAsync(() => vm.SelectedTracker!.Role == "left_foot", TimeSpan.FromSeconds(5));
-            Assert.Equal("left_foot", vm.SelectedTracker!.Role);
+            // Role selection (same path as the ComboBox two-way binding).
+            vm.DetailVM.SelectedRole = "left_foot";
+            await PumpUntilAsync(() => vm.TrackerListVM.SelectedTracker!.Role == "left_foot", TimeSpan.FromSeconds(5));
+            Assert.Equal("left_foot", vm.DetailVM.Tracker!.Role);
+            Assert.Equal("left_foot", vm.DetailVM.SelectedRole);
+            Assert.Contains("Setting role", vm.StatusMessage);
 
-            vm.ToggleEnabled();
-            await PumpUntilAsync(() => !vm.SelectedTracker!.Enabled, TimeSpan.FromSeconds(5));
-            Assert.False(vm.SelectedTracker!.Enabled);
+            // Enable/disable through the ReactiveCommand.
+            Execute(vm.DetailVM.ToggleEnabledCommand);
+            await PumpUntilAsync(() => !vm.TrackerListVM.SelectedTracker!.Enabled, TimeSpan.FromSeconds(5));
+            Assert.False(vm.DetailVM.Tracker!.Enabled);
 
-            // Samples setting is clamped and persisted.
-            vm.SamplesValue = 200;
-            Assert.Equal(200m, vm.SamplesValue);
+            // Samples are clamped to 50..5000 and persisted.
+            vm.CalibrationVM.Samples = 200;
+            Assert.Equal(200m, vm.CalibrationVM.Samples);
             Assert.Equal(200, SamplesSettings.Load());
+            vm.CalibrationVM.Samples = 99999;
+            Assert.Equal(5000m, vm.CalibrationVM.Samples);
+            Assert.Equal(5000, SamplesSettings.Load());
+            vm.CalibrationVM.Samples = null;
+            Assert.Equal(1500m, vm.CalibrationVM.Samples);
+
+            // Selection navigation used by j/k; the detail panel follows the selection.
+            vm.TrackerListVM.SelectRelative(1);
+            Assert.Equal("FAKE001", vm.TrackerListVM.SelectedTracker!.ShortId);
+            await PumpUntilAsync(() => ReferenceEquals(vm.DetailVM.Tracker, vm.TrackerListVM.Items[1]), TimeSpan.FromSeconds(5));
+            Assert.Same(vm.TrackerListVM.Items[1], vm.DetailVM.Tracker);
+            Assert.Equal("none", vm.DetailVM.SelectedRole);
+            Assert.True(vm.PoseVM.HasPose);
         }
         finally
         {
@@ -119,7 +155,5 @@ public class MainWindowTests
             {
             }
         }
-
-        static uint ParseRequired(string counts) => uint.Parse(counts.Split('/')[1]);
     }
 }

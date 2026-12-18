@@ -2,7 +2,85 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="TrackerHub.Gui.App"
              RequestedThemeVariant="Dark">
+    <Application.Resources>
+        <SolidColorBrush x:Key="Background.Window" Color="#111318" />
+        <SolidColorBrush x:Key="Background.Card" Color="#1A1D24" />
+        <SolidColorBrush x:Key="Border.Card" Color="#2A2F3A" />
+        <SolidColorBrush x:Key="Text.Primary" Color="#F0F2F6" />
+        <SolidColorBrush x:Key="Text.Body" Color="#E6E9EF" />
+        <SolidColorBrush x:Key="Text.Muted" Color="#8A93A3" />
+        <SolidColorBrush x:Key="Accent.Green" Color="#5FD38A" />
+        <SolidColorBrush x:Key="Accent.Blue" Color="#6FB4F0" />
+        <SolidColorBrush x:Key="Accent.Amber" Color="#E0A84A" />
+        <SolidColorBrush x:Key="Accent.Red" Color="#EB6969" />
+        <SolidColorBrush x:Key="Status.Off" Color="#5B6270" />
+    </Application.Resources>
+
     <Application.Styles>
         <FluentTheme />
+
+        <!-- Shared appearance, applied through classes (same convention as AvatarExplorer.UI). -->
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource Background.Card}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Border.Card}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12" />
+        </Style>
+        <Style Selector="TextBlock.h1">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
+        </Style>
+        <Style Selector="TextBlock.h2">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Text.Body}" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
+        </Style>
+        <Style Selector="TextBlock.mono">
+            <Setter Property="FontFamily" Value="DejaVu Sans Mono, Liberation Mono, monospace" />
+        </Style>
+        <Style Selector="TextBlock.small">
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="TextBlock.value">
+            <Setter Property="Foreground" Value="{DynamicResource Text.Body}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Ellipse.dot">
+            <Setter Property="Width" Value="9" />
+            <Setter Property="Height" Value="9" />
+            <Setter Property="Fill" Value="{DynamicResource Status.Off}" />
+        </Style>
+        <Style Selector="Ellipse.dot.on">
+            <Setter Property="Fill" Value="{DynamicResource Accent.Green}" />
+        </Style>
+        <Style Selector="TextBlock.state">
+            <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
+        </Style>
+        <Style Selector="TextBlock.state.calibrated">
+            <Setter Property="Foreground" Value="{DynamicResource Accent.Green}" />
+        </Style>
+        <Style Selector="TextBlock.state.calibrating">
+            <Setter Property="Foreground" Value="{DynamicResource Accent.Blue}" />
+        </Style>
+        <Style Selector="TextBlock.state.degraded">
+            <Setter Property="Foreground" Value="{DynamicResource Accent.Amber}" />
+        </Style>
+        <Style Selector="TextBlock.state.failed">
+            <Setter Property="Foreground" Value="{DynamicResource Accent.Red}" />
+        </Style>
+        <Style Selector="TextBlock.badge">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Accent.Green}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.badge.off">
+            <Setter Property="Foreground" Value="{DynamicResource Text.Muted}" />
+        </Style>
     </Application.Styles>
 </Application>

@@ -26,7 +26,10 @@ Rust 版 `tracker-hub` の構成と、C# 版での対応をまとめます。プ
 - **較正**: ソルバは `Task.Run` 上で実行します。1500 サンプルの全ペア差分（約 112 万組）の計算を
   接続の読み取りループから切り離すためです。
 - **GUI**: `HubClient` がバックグラウンドで自動再接続し、`HubSnapshot` をロック内でコピーして公開します。
-  ViewModel は 50 ms の `DispatcherTimer` でスナップショットを取り込み、項目を in-place 更新します。
+  `Services/HubConnectionService` が 50 ms の `DispatcherTimer` でスナップショットを取り込み、`Subject<HubSnapshot>` で
+  ViewModel 群に配信します。ViewModel は ReactiveUI（`ReactiveObject` + `[Reactive]` + `IReactiveCommand`、
+  AvatarExplorer.UI と同じ構成）で、パネルごとに `ViewModels/Panels/*` と `Views/Panels/*` が 1 対 1 に対応します。
+  項目 VM は in-place 更新し、`SelectedTracker` の変更を `WhenAnyValue` / `CombineLatest` で各パネルへ伝播します。
 
 ## プロトコル実装の要点
 

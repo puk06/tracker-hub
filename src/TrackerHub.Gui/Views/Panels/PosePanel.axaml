@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TrackerHub.Gui.ViewModels.Panels"
+             x:Class="TrackerHub.Gui.Views.Panels.PosePanel"
+             x:DataType="vm:PoseViewModel">
+    <Border Classes="card">
+        <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="h2" Text="Pose" />
+                <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding AgeText}" IsVisible="{Binding HasPose}" />
+            </Grid>
+            <TextBlock Classes="mono" Text="{Binding PositionText}" IsVisible="{Binding HasPose}" />
+            <TextBlock Classes="mono muted" Text="{Binding OrientationText}" IsVisible="{Binding HasPose}" />
+            <TextBlock Classes="muted small" Text="{Binding FlagsText}" IsVisible="{Binding HasPose}" />
+            <TextBlock Classes="muted" Text="No pose data. Start a WiVRn session." IsVisible="{Binding !HasPose}" />
+        </StackPanel>
+    </Border>
+</UserControl>

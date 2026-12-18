@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TrackerHub.Gui.ViewModels.Panels"
+             x:Class="TrackerHub.Gui.Views.Panels.ReferencePanel"
+             x:DataType="vm:ReferenceViewModel">
+    <Border Classes="card">
+        <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Reference" />
+            <StackPanel Spacing="6" IsVisible="{Binding HasReference}">
+                <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted small" Text="HMD" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Classes="mono small" Text="{Binding HmdText}" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Classes="muted small" Text="Left controller" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="mono small" Text="{Binding LeftText}" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Classes="muted small" Text="Right controller" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="mono small" Text="{Binding RightText}" />
+                </Grid>
+                <StackPanel Spacing="2">
+                    <TextBlock Classes="mono muted small" Text="{Binding HmdCompareText}" />
+                    <TextBlock Classes="mono muted small" Text="{Binding LeftCompareText}" />
+                    <TextBlock Classes="mono muted small" Text="{Binding RightCompareText}" />
+                    <TextBlock Classes="muted small" TextWrapping="Wrap"
+                               Text="Keep the selected tracker and the reference device together; these values should stay steady while you calibrate." />
+                </StackPanel>
+            </StackPanel>
+            <TextBlock Classes="muted" Text="No reference frames. Is the WiVRn session running?" IsVisible="{Binding !HasReference}" />
+        </StackPanel>
+    </Border>
+</UserControl>

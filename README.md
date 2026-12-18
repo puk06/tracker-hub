@@ -25,7 +25,7 @@ tracker-hub-csharp/
 │   ├── TrackerHub.Core/             # Hub、レジストリ、永続化、較正、バックエンド監督、設定
 │   ├── TrackerHub.Daemon/           # 実行ファイル tracker-hub（Core を起動するだけ）
 │   ├── TrackerHub.Cli/              # 実行ファイル tracker-hubctl
-│   └── TrackerHub.Gui/              # 実行ファイル tracker-hub-gui（Avalonia + CommunityToolkit.Mvvm）
+│   └── TrackerHub.Gui/              # 実行ファイル tracker-hub-gui（Avalonia + ReactiveUI の MVVM）
 ├── tools/
 │   ├── TrackerHub.FakeBackend/      # 実行ファイル fake-backend（合成トラッカー）
 │   └── TrackerHub.Vut/              # 実行ファイル tracker-hub-vut + native/vut_shim.cpp
@@ -52,7 +52,8 @@ tracker-hub-csharp/
 - VUT バックエンドを使う場合のみ: VIVE Ultimate Tracker SDK（`vive-ultimate-tracker-sdk/`）と VUT ドングル
 
 主要な NuGet パッケージ: `System.Formats.Cbor`、`Tomlyn`、`MathNet.Numerics`、`Avalonia` 12.2.2、
-`CommunityToolkit.Mvvm`、`xunit`（GUI テストのみ `xunit.v3` + `Avalonia.Headless.XUnit`）。
+`ReactiveUI.Avalonia` 12.1.9、`ReactiveUI.SourceGenerators` 7.2.0、`System.Reactive` 7.0.0、`xunit`
+（GUI テストのみ `xunit.v3` + `Avalonia.Headless.XUnit`）。
 バージョンは `Directory.Packages.props` で一元管理しています。
 
 ## ビルドとテスト
@@ -108,14 +109,50 @@ tracker-hubctl [--socket PATH] [--runtime-dir DIR] <COMMAND>
 ### GUI
 
 - **左ペイン**: トラッカー一覧（index / 短縮 ID / バッテリー / 接続 / ON-OFF）と選択、較正ボタン
-  （HMD / Left / Right / Refine offset / Enable-Disable / Cancel）、サンプル数、Continuous チェック
-- **右ペイン**: 選択トラッカーの詳細、Role の即時変更 ComboBox、Power off ボタン（`power` 対応バックエンドのみ）、
-  ライブ Pose（位置・クォータニオン・受信からの経過時間・有効フラグ）、リファレンス（HMD / 左右コントローラ位置と
-  選択トラッカーとの距離・角度）、較正グループごとの進捗バー・状態・偏差・メッセージ
+  （HMD / Left / Right / Refine offset / Cancel）、サンプル数、Continuous チェック
+- **右ペイン**: 選択トラッカーの詳細、Role の即時変更 ComboBox、Enable/Disable・Power off ボタン
+  （Power off は `power` 対応バックエンドのみ）、ライブ Pose（位置・クォータニオン・受信からの経過時間・有効フラグ）、
+  リファレンス（HMD / 左右コントローラ位置と選択トラッカーとの距離・角度）、較正グループごとの
+  進捗バー・状態・偏差・メッセージ
 - **フッター**: 操作ステータスと Hub からのメッセージ
 - **ショートカット**: `h`/`l`/`r` 較正、`t` オフセットのみ再調整、`e` 有効/無効、`c` キャンセル、
   `C`（Shift+C）Continuous 切替、`j`/`k` 選択移動、`+`/`-` サンプル数、`q` 終了
 - 接続が切れた場合は 1 秒ごとに自動再接続します（切断中の操作は破棄）
+
+#### MVVM 構成（AvatarExplorer.UI と同じ ReactiveUI パターン）
+
+`AvatarExplorer.UI` と同じパッケージ（`ReactiveUI.Avalonia` + `ReactiveUI.SourceGenerators` + `System.Reactive`）と
+書き方で統一しています。`Program.cs` で `.UseReactiveUI(...)` と `.RegisterReactiveUIViewsFromEntryAssembly()` を設定します。
+
+```text
+src/TrackerHub.Gui/
+├── Services/HubConnectionService.cs    # HubClient を所有し、50 ms ごとのスナップショットを IObservable で配信
+├── ViewModels/
+│   ├── ViewModelBase.cs                # ReactiveObject（全 ViewModel の基底）
+│   ├── MainWindowViewModel.cs          # ヘッダー/フッター、子 VM の所有、キーショートカット
+│   ├── Component/
+│   │   ├── TrackerItemViewModel.cs     # 一覧の 1 行＋詳細表示のデータ
+│   │   └── CalibrationItemViewModel.cs # 較正グループ 1 件
+│   └── Panels/
+│       ├── TrackerListViewModel.cs
+│       ├── CalibrationControlViewModel.cs   # Samples / Continuous / 較正コマンド
+│       ├── TrackerDetailViewModel.cs        # Role 変更・Enable/Disable・Power off
+│       ├── PoseViewModel.cs
+│       ├── ReferenceViewModel.cs
+│       └── CalibrationGroupsViewModel.cs
+└── Views/
+    ├── MainWindow.axaml(.cs)           # レイアウトと KeyDown の中継のみ
+    └── Panels/                         # パネルごとの UserControl（x:DataType は対応する VM）
+```
+
+- プロパティは `[Reactive] public partial ... { get; set; }`、派生表示は `this.WhenAnyValue(...).Subscribe(...)` で
+  `RaisePropertyChanged`（AvatarExplorer の `BoothFilesViewModel` などと同じ形）
+- 操作は `public IReactiveCommand ... { get; }` に `ReactiveCommand.Create(..., canExecute)` で定義し、
+  View のボタンは `Command="{Binding ...}"` で束縛（有効/無効も自動）
+- 各パネル VM は `HubConnectionService.Snapshots` を購読して自分の状態だけを更新し、
+  `CompositeDisposable` で購読を破棄します。`SelectedTracker` の変更は `WhenAnyValue` で各 VM に伝播します
+- 共通の見た目は `App.axaml` の `Application.Resources`（色は `DynamicResource`）とクラス Style に集約し、
+  各パネルは `Classes="card"` などを付けるだけです
 
 ## インストール
 
@@ -231,7 +268,7 @@ dotnet run --project tools/TrackerHub.Vut -- --hub-socket /run/user/1000/tracker
   切断時の状態更新、FakeBackend + HubClient、スーパーバイザの停止）
 - `TrackerHub.Interop.Tests` … Rust 版ゴールデンフレームとのバイト一致・デコード、Rust 版 JSON の読み込み
 - `TrackerHub.Gui.Tests` … Avalonia ヘッドレス上で実際に `MainWindow` を開き、FakeBackend → Hub → GUI の
-  表示更新・較正開始/キャンセル・ロール変更・有効/無効・サンプル数保存を確認
+  表示更新（各パネル VM）・較正コマンド・キャンセル・ロール変更・有効/無効・サンプル数のクランプと保存を確認
 
 ## 既知の制約
 

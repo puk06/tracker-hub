@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TrackerHub.Gui.ViewModels.Panels"
+             xmlns:component="using:TrackerHub.Gui.ViewModels.Component"
+             x:Class="TrackerHub.Gui.Views.Panels.TrackerListPanel"
+             x:DataType="vm:TrackerListViewModel">
+    <Border Classes="card">
+        <Grid RowDefinitions="Auto,*" RowSpacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="h2" Text="Trackers" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Items.Count}" />
+            </Grid>
+            <ListBox Grid.Row="1"
+                     ItemsSource="{Binding Items}"
+                     SelectedItem="{Binding SelectedTracker, Mode=TwoWay}"
+                     Background="Transparent" BorderThickness="0" Padding="0">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="component:TrackerItemViewModel">
+                        <Grid ColumnDefinitions="30,*,Auto,Auto" ColumnSpacing="8" Margin="0,4">
+                            <TextBlock Classes="muted mono" Text="{Binding IndexText}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding ShortId}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="muted small" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Classes="muted mono" Text="{Binding BatteryText}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <Ellipse Classes="dot" Classes.on="{Binding Connected}" />
+                                <TextBlock Classes="badge" Classes.off="{Binding !Enabled}" Text="{Binding EnabledText}" Width="26" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+    </Border>
+</UserControl>

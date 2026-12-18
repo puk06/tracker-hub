@@ -1,4 +1,5 @@
 using Avalonia;
+using ReactiveUI.Avalonia;
 using TrackerHub.Client;
 
 namespace TrackerHub.Gui;
@@ -56,5 +57,7 @@ public static class Program
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
+            .UseReactiveUI(_ => { })
+            .RegisterReactiveUIViewsFromEntryAssembly()
             .LogToTrace();
 }

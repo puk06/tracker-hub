@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TrackerHub.Gui.ViewModels.Panels"
+             x:Class="TrackerHub.Gui.Views.Panels.TrackerDetailPanel"
+             x:DataType="vm:TrackerDetailViewModel">
+    <Border Classes="card">
+        <Panel>
+            <StackPanel Spacing="8" IsVisible="{Binding HasTracker}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                        <TextBlock Classes="h2" Text="{Binding Tracker.Name}" />
+                        <TextBlock Classes="muted mono small" Text="{Binding Tracker.Id}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                        <Button Content="Enable / Disable  [e]" Command="{Binding ToggleEnabledCommand}" />
+                        <Button Content="Power off" Command="{Binding PowerOffCommand}" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted small" Text="Source" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Classes="value small" Text="{Binding Tracker.Source}" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Classes="muted small" Text="State" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="state small" Classes.calibrated="{Binding Tracker.Connected}"
+                               Text="{Binding Tracker.ConnectedText}" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Classes="muted small" Text="Enabled" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="value small" Text="{Binding Tracker.EnabledText}" />
+                    <TextBlock Grid.Row="3" Grid.Column="0" Classes="muted small" Text="Role" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Classes="value small" Text="{Binding Tracker.RoleText}" />
+                    <TextBlock Grid.Row="4" Grid.Column="0" Classes="muted small" Text="Battery" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" Classes="value small" Text="{Binding Tracker.BatteryText}" />
+                    <TextBlock Grid.Row="5" Grid.Column="0" Classes="muted small" Text="Group" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Classes="value small" Text="{Binding Tracker.Group}" />
+                    <TextBlock Grid.Row="6" Grid.Column="0" Classes="muted small" Text="Serial" />
+                    <TextBlock Grid.Row="6" Grid.Column="1" Classes="value small" Text="{Binding Tracker.Serial}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto" RowSpacing="3">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Classes="muted small" Text="Model" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Classes="value small" Text="{Binding Tracker.Model}" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Classes="muted small" Text="Capabilities" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="value small" Text="{Binding Tracker.Capabilities}" />
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Role" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding Roles}"
+                              SelectedItem="{Binding SelectedRole, Mode=TwoWay}"
+                              IsEnabled="{Binding CanEdit}"
+                              Width="170" />
+                    <TextBlock Classes="muted small" VerticalAlignment="Center" Text="applied immediately" />
+                </StackPanel>
+            </StackPanel>
+
+            <TextBlock Classes="muted" Text="No tracker selected." IsVisible="{Binding !HasTracker}" />
+        </Panel>
+    </Border>
+</UserControl>
