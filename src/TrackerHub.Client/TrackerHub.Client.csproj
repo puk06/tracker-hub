@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TrackerHub.Client</RootNamespace>
+    <AssemblyName>TrackerHub.Client</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackerHub.Protocol\TrackerHub.Protocol.csproj" />
+  </ItemGroup>
+</Project>

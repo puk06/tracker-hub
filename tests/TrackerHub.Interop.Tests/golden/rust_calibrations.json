@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "groups": {
+    "test:default": {
+      "mode": "none",
+      "state": "uncalibrated",
+      "reference": "hmd",
+      "calibration_tracker": "test:default/TEST1",
+      "space_fingerprint": null,
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "orientation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "deviation_m": 0.0,
+      "deviation_deg": 0.0
+    }
+  }
+}

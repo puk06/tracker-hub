@@ -1,353 +1,245 @@
-# Tracker Hub
+# Tracker Hub (C# edition)
 
-Tracker Hub is a modular tracker aggregation and calibration daemon for
-[WiVRn](https://github.com/WiVRn/WiVRn). It owns tracker backends, tracker
-identity and state, and calibration groups, then exposes every tracker to
-WiVRn through one small, versioned protocol.
+WiVRn 向けのトラッカー集約・較正デーモン **Tracker Hub** の C# / .NET 10 実装です。
+Rust 版 [`tracker-hub`](../tracker-hub) の 4 クレート（protocol / core / tracker-hubctl / tracker-hub-gui）を移植し、
+VUT バックエンドも C# で書き直しています。
 
-> **Status: usable with VIVE Ultimate Trackers.**
-> The Rust core, VUT backend, generic WiVRn adapter, one-shot/continuous
-> calibration, terminal dashboard, and egui GUI are implemented and validated
-> on real hardware. Lighthouse and SlimeVR backends are planned; see
-> [`docs/roadmap.md`](docs/roadmap.md).
+- **プロトコル 1.0 完全互換**: Rust 版コア、Rust/C++ 版 `tracker-hub-vut`、WiVRn アダプタとそのまま混在できます
+- **Avalonia 12 のデスクトップ UI**: シンプルな 1 ウィンドウ構成。較正・ロール変更・有効/無効・電源オフを GUI から操作
+- **VUT バックエンド同梱**: HTC SDK は C++ なので、薄い C ABI シム（`libvutshim.so`）経由で呼び出します
+- **Linux 専用**: Unix ドメインソケット、`SO_PEERCRED` による UID 検査、SIGTERM、systemd user unit を使用します
 
-| Area | Status |
-| --- | --- |
-| Protocol 1.0 (Rust) | Implemented: framing, CBOR control messages, binary poses |
-| Core daemon | Implemented: consumer/backend sockets, registry, persistent state |
-| `tracker-hubctl` | Implemented: list, status, dashboard, poses, enable, role, power, calibrate request |
-| `tracker-hub-gui` | Implemented: egui desktop dashboard with live poses, calibration controls, and sample count |
-| Fake backend | Implemented: moving trackers, enable/power handling |
-| End-to-end test | Implemented: backend → core → consumer pose flow |
-| WiVRn adapter | Implemented in the local WiVRn fork as a generic external tracker source; validated with VUT on real hardware |
-| Legacy VUT removal | Removed from the local WiVRn fork. Upstream WiVRn never contained VUT-specific code. |
-| VUT backend | Implemented in [`tracker-hub-vut`](../tracker-hub-vut); validated with three VUT trackers |
-| Backend supervision | Implemented: config-driven spawn, restart with backoff, SIGTERM shutdown |
-| Calibration engine | Implemented: one-shot solver with mount-offset estimation, continuous offset, and translation-only fallback; synthetic, end-to-end, and real-hardware tests pass |
-| xrizer patch | Implemented in the local xrizer fork: metadata refresh, pose-based connection state, model/tracking-system names; SteamVR role assignment remains manual |
+> TUI ダッシュボード（`tracker-hubctl dashboard`）は移植していません。
+> CLI サブコマンドと Avalonia GUI を用意しています。
 
-## Why this project exists
-
-Upstream WiVRn has no VIVE Ultimate Tracker support. The trackers are useful
-for PC-driven body tracking, but they are not exposed by the headset runtime:
-they connect through the VUT dongle and the HTC SDK. A PC-side bridge can
-expose them to standalone headsets such as Quest.
-
-The first implementation was added in a WiVRn fork. It worked, but the
-VUT-specific code and policy leaked into the VR runtime:
-
-- VUT SDK IPC types and a VUT receiver thread lived in the server driver.
-- The server configuration and dashboard grew VUT-specific settings.
-- Calibration was tied to a dedicated VUT tracking origin.
-- The VUT bridge binary and the MoToC calibration wrapper were built together
-  with WiVRn.
-
-That did not scale to other tracker technologies, and it kept the HTC SDK and
-VUT-specific policy inside the runtime.
-
-Tracker Hub separates that fork-only work from WiVRn:
-
-- **Backends** acquire trackers and report native poses.
-- **Tracker Hub core** owns identity, state, enable/power policy,
-  calibration groups, and persistence.
-- **WiVRn** only exposes a fixed pool of generic tracker devices and forwards
-  HMD/controller reference poses.
-- **xrizer** (locally built) reflects tracker state and roles to SteamVR.
-
-The result is a WiVRn side that stays upstream-clean and does not need to know
-what an "Ultimate Tracker" is. The same generic adapter can later carry
-Lighthouse, SlimeVR, or other backends.
-
-## The contract with WiVRn
-
-- **WiVRn → Tracker Hub:** only the HMD and controller poses, in the HMD
-  tracking origin, timestamped with `CLOCK_MONOTONIC` nanoseconds.
-- **Tracker Hub → WiVRn:** all trackers in one simple format: stable ID,
-  metadata (name, serial, role, battery, state), and poses already calibrated
-  into the same HMD-origin frame.
-- **Tracker Hub owns:** backends, calibration groups, roles, enable/disable,
-  hardware power policy where supported, and persistence.
-
-WiVRn does not need to know what a VIVE Ultimate Tracker is.
-
-## Goals
-
-- Aggregate multiple tracker technologies behind one module system.
-- Calibrate tracker groups from different native spaces into the WiVRn
-  reference frame, so Lighthouse trackers, VUT trackers, and other sources can
-  be used at the same time.
-- Be the single authority for tracker enable/disable and, where supported,
-  hardware power state.
-- Give WiVRn one simple, stable, versioned data format.
-- Keep vendor SDKs, vendor licenses, and vendor exclusivity rules out of the
-  core daemon and out of WiVRn.
-- Allow backends to be developed as separate projects and in different
-  languages.
-
-## Non-goals (v1)
-
-- Replacing WiVRn's HMD or controller tracking.
-- Solving full-body IK or producing a skeleton. Tracker Hub outputs individual
-  tracker poses, not a body solve.
-- A Lighthouse backend. v1 targets VUT plus the common foundation; Lighthouse
-  is the first post-v1 backend.
-- Windows or macOS support.
-
-## v1 scope
-
-The first milestone is deliberately narrow:
-
-1. `tracker-hub` core daemon (Rust) with the backend protocol, tracker
-   registry, state persistence, and calibration groups.
-2. `tracker-hub-vut` backend (separate binary, links the HTC SDK) that turns
-   VUT SDK events into Tracker Hub backend events.
-3. A generic Tracker Hub adapter in the local WiVRn fork. Upstream WiVRn has
-   no VUT code to replace; the adapter adds a fixed pool of generic tracker
-   slots and forwards HMD/controller reference poses.
-4. One-shot and continuous calibration for the VUT group against the WiVRn
-   HMD or a controller.
-5. Per-tracker enable/disable, connection state, battery, and role metadata.
-6. A fake backend and a replay tool for testing without hardware.
-
-## Architecture at a glance
+## プロジェクト構成
 
 ```text
-VUT backend ─────┐
-                 │  backend protocol
-LH/SlimeVR ──────┼────────────────▶ tracker-hub core
-(future)         │                    ├─ registry / state
-                 │                    ├─ calibration groups
-                 │                    └─ persistence
-                 │                              │
-                 │                              │ output protocol
-                 │                              ▼
-                 │                    WiVRn adapter
-                 │                    ├─ fixed tracker slots
-                 │                    └─ reference poses
-                 │                              │
-                 │                              ▼
-                 │                    xrizer (local build)
+tracker-hub-csharp/
+├── TrackerHub.slnx
+├── install.sh                       # ビルド・~/.local への導入・systemd/desktop 登録
+├── config.example.toml
+├── src/
+│   ├── TrackerHub.Protocol/         # THUB フレーム、CBOR メッセージ、固定長バイナリ Pose
+│   ├── TrackerHub.Client/           # 再接続付きコンシューマクライアント、ソケットパス解決、samples 設定
+│   ├── TrackerHub.Core/             # Hub、レジストリ、永続化、較正、バックエンド監督、設定
+│   ├── TrackerHub.Daemon/           # 実行ファイル tracker-hub（Core を起動するだけ）
+│   ├── TrackerHub.Cli/              # 実行ファイル tracker-hubctl
+│   └── TrackerHub.Gui/              # 実行ファイル tracker-hub-gui（Avalonia + CommunityToolkit.Mvvm）
+├── tools/
+│   ├── TrackerHub.FakeBackend/      # 実行ファイル fake-backend（合成トラッカー）
+│   └── TrackerHub.Vut/              # 実行ファイル tracker-hub-vut + native/vut_shim.cpp
+├── tests/
+│   ├── TrackerHub.Protocol.Tests/   # フレーム・Pose・CBOR の単体テスト
+│   ├── TrackerHub.Core.Tests/       # 変換・ソルバ・較正マネージャ・レジストリ・Hub の e2e
+│   ├── TrackerHub.Interop.Tests/    # Rust 版から採取したゴールデンフレームとの一致テスト
+│   └── TrackerHub.Gui.Tests/        # Avalonia ヘッドレスでの GUI 統合テスト
+├── docs/
+│   ├── protocol.md                  # プロトコル 1.0 仕様（Rust 版から継承）
+│   ├── calibration.md               # 較正の仕様と数学（Rust 版から継承）
+│   └── architecture.md              # C# 実装の構成メモ
+└── COPYING                          # GPL-3.0-or-later
 ```
 
-See [`docs/architecture.md`](docs/architecture.md) for the full picture.
+実行ファイル名は Rust 版と同じ（`tracker-hub` / `tracker-hubctl` / `tracker-hub-gui` / `fake-backend`）なので、
+既存の systemd unit・スクリプト・WiVRn 側の設定をそのまま使えます。
 
-## Install (user-local)
+## 必要なもの
 
-For a normal desktop install:
+- .NET 10 SDK（ビルド時。実行も framework-dependent なら .NET 10 ランタイム）
+- Linux（x64 または arm64）
+- GUI は X11 または Wayland（Avalonia 12.2.2）
+- VUT バックエンドを使う場合のみ: VIVE Ultimate Tracker SDK（`vive-ultimate-tracker-sdk/`）と VUT ドングル
+
+主要な NuGet パッケージ: `System.Formats.Cbor`、`Tomlyn`、`MathNet.Numerics`、`Avalonia` 12.2.2、
+`CommunityToolkit.Mvvm`、`xunit`（GUI テストのみ `xunit.v3` + `Avalonia.Headless.XUnit`）。
+バージョンは `Directory.Packages.props` で一元管理しています。
+
+## ビルドとテスト
+
+```sh
+dotnet build TrackerHub.slnx -c Release
+dotnet test TrackerHub.slnx
+```
+
+## 動かしてみる（開発時）
+
+デーモン・バックエンド・CLI はすべてソケットの場所を引数で指定できます。
+
+```sh
+# ターミナル 1: デーモン
+dotnet run --project src/TrackerHub.Daemon -- --runtime-dir /tmp/tracker-hub --log-level debug
+
+# ターミナル 2: 合成バックエンド（3 台のダミートラッカー）
+dotnet run --project tools/TrackerHub.FakeBackend -- --runtime-dir /tmp/tracker-hub --trackers 3
+
+# ターミナル 3: 操作
+dotnet run --project src/TrackerHub.Cli -- --runtime-dir /tmp/tracker-hub list
+dotnet run --project src/TrackerHub.Cli -- --runtime-dir /tmp/tracker-hub poses --seconds 3
+dotnet run --project src/TrackerHub.Cli -- --runtime-dir /tmp/tracker-hub set-role fake:default/FAKE000 left_foot
+dotnet run --project src/TrackerHub.Cli -- --runtime-dir /tmp/tracker-hub set-enabled fake:default/FAKE000 false
+dotnet run --project src/TrackerHub.Cli -- --runtime-dir /tmp/tracker-hub set-power fake:default/FAKE000 off
+dotnet run --project src/TrackerHub.Cli -- --runtime-dir /tmp/tracker-hub status
+
+# GUI
+dotnet run --project src/TrackerHub.Gui -- --runtime-dir /tmp/tracker-hub
+```
+
+デーモンとバックエンドのログは標準エラー出力に出ます。
+
+### CLI サブコマンド
+
+```text
+tracker-hubctl [--socket PATH] [--runtime-dir DIR] <COMMAND>
+
+  status                         サーバー概要・トラッカー一覧・較正状態
+  list                           トラッカー一覧
+  set-enabled <ID> <true|false>  有効/無効の切り替え
+  set-role <ID> <ROLE>           ロール設定
+  set-power <ID> <POWER>         電源コマンド（例: off）
+  poses [--seconds N] [--interval-ms MS]   較正済み Pose の表示（既定 5 秒 / 1000 ms）
+  calibrate <GROUP> <TRACKER> [--reference hmd|left_controller|right_controller]
+            [--mode one_shot|continuous|translation_only] [--samples N]
+  cancel <GROUP>                 較正のキャンセル
+```
+
+`samples` を省略した `calibrate` は `$XDG_CONFIG_HOME/tracker-hub/samples`（既定 1500、50〜5000）を使います。
+
+### GUI
+
+- **左ペイン**: トラッカー一覧（index / 短縮 ID / バッテリー / 接続 / ON-OFF）と選択、較正ボタン
+  （HMD / Left / Right / Refine offset / Enable-Disable / Cancel）、サンプル数、Continuous チェック
+- **右ペイン**: 選択トラッカーの詳細、Role の即時変更 ComboBox、Power off ボタン（`power` 対応バックエンドのみ）、
+  ライブ Pose（位置・クォータニオン・受信からの経過時間・有効フラグ）、リファレンス（HMD / 左右コントローラ位置と
+  選択トラッカーとの距離・角度）、較正グループごとの進捗バー・状態・偏差・メッセージ
+- **フッター**: 操作ステータスと Hub からのメッセージ
+- **ショートカット**: `h`/`l`/`r` 較正、`t` オフセットのみ再調整、`e` 有効/無効、`c` キャンセル、
+  `C`（Shift+C）Continuous 切替、`j`/`k` 選択移動、`+`/`-` サンプル数、`q` 終了
+- 接続が切れた場合は 1 秒ごとに自動再接続します（切断中の操作は破棄）
+
+## インストール
 
 ```sh
 ./install.sh
 ```
 
-This builds the release binaries, installs `tracker-hub`, `tracker-hubctl`,
-and `tracker-hub-gui` to `$HOME/.local/bin`, creates a default
-`~/.config/tracker-hub/config.toml` if needed, installs the systemd user unit
-and a desktop entry, and enables/starts `tracker-hub.service`.
+既定では Release で publish し、次の場所に配置します。
 
-Useful options:
+- `~/.local/lib/tracker-hub/<component>/` … 本体（daemon / cli / gui / fake-backend / vut）
+- `~/.local/bin/{tracker-hub,tracker-hubctl,tracker-hub-gui,fake-backend[,tracker-hub-vut]}` … 起動用ラッパー
+- `~/.config/systemd/user/tracker-hub.service` … ユーザーサービス（有効化・起動まで行う）
+- `~/.local/share/applications/tracker-hub-gui.desktop` … デスクトップエントリ
+- `~/.config/tracker-hub/config.toml` … 無ければ作成（VUT を同梱した場合は `[backends.vut]` 有効で作成）
 
-- `--no-build`: use the existing `target/release` binaries.
-- `--no-service`: install files without enabling or starting the service.
-- `--prefix DIR`: install under a different prefix.
-- `TRACKER_HUB_VUT_BACKEND=/path/to/tracker-hub-vut`: use this backend when
-  creating a new config.
+オプション:
 
-Uninstall:
+- `--no-build` … 既存の `artifacts/publish` を使う
+- `--no-service` … サービスを有効化・起動しない
+- `--self-contained` … .NET ランタイム同梱で publish する
+- `--prefix DIR` … インストール先ルートを変更（既定 `$HOME/.local`）
+- 環境変数 `TRACKER_HUB_VUT_BACKEND=/path/to/tracker-hub-vut` … 新規 config に書き込む VUT バックエンドのパス
 
-```sh
-./uninstall.sh           # keep config, calibrations, and saved state
-./uninstall.sh --purge   # remove those too
-```
+> Rust 版の `tracker-hub.service` が起動中の場合は、`install.sh` がユニットを差し替えて再起動します。
+> 同じソケットを取り合うので、どちらか一方だけを起動してください。
 
-## Quick start (development)
-
-```sh
-cargo build
-
-# Terminal 1: start the daemon in a temporary runtime directory.
-XDG_STATE_HOME=/tmp/tracker-hub-state \
-XDG_CONFIG_HOME=/tmp/tracker-hub-config \
-cargo run -p tracker-hub-core -- --runtime-dir /tmp/tracker-hub
-
-# Terminal 2: start the synthetic backend.
-cargo run -p fake-backend -- --runtime-dir /tmp/tracker-hub --trackers 3
-
-# Terminal 3: inspect and control trackers.
-cargo run -p tracker-hubctl -- --runtime-dir /tmp/tracker-hub list
-cargo run -p tracker-hubctl -- --runtime-dir /tmp/tracker-hub set-role fake:default/FAKE001 left_foot
-cargo run -p tracker-hubctl -- --runtime-dir /tmp/tracker-hub set-enabled fake:default/FAKE000 false
-```
-
-The daemon creates `consumer.sock` and `backend.sock` under the runtime
-directory. State is written to `$XDG_STATE_HOME/tracker-hub/state.json`.
-A commented configuration file is available at
-[`config.example.toml`](config.example.toml).
-
-For interactive use, open the terminal dashboard:
+アンインストール:
 
 ```sh
-tracker-hubctl dashboard
+./uninstall.sh           # 設定・較正・保存状態は残す
+./uninstall.sh --purge   # 設定・較正・保存状態・ランタイムディレクトリも削除
+./uninstall.sh --prefix DIR
 ```
 
-It shows live trackers, calibrated poses, and calibration progress. Use
-`j`/`k` or the arrow keys to select a tracker, `h`/`l`/`r` to calibrate
-against the HMD/left/right controller, `C` to toggle continuous mode,
-`t` to refine only the offset with the last reference, `+`/`-` to change the
-sample count, `e` to enable or disable it, `c` to cancel a calibration, and
-`q` to quit.
+`uninstall.sh` はサービスを停止・無効化し、systemd unit、デスクトップエントリ、`~/.local/bin` のラッパー、
+`~/.local/lib/tracker-hub` を削除します。`--purge` を付けた場合のみ `~/.config/tracker-hub` と
+`~/.local/state/tracker-hub`（およびランタイムディレクトリ）も削除します。
 
-There is also a desktop GUI:
+## 設定
+
+`config.example.toml` を参照してください。読み込み規則は Rust 版と同じです。
+
+- 設定ファイル: `--config` で指定、無指定なら `$XDG_CONFIG_HOME/tracker-hub/config.toml`（存在する場合のみ）
+- 優先順位: コマンドライン > 環境変数（`TRACKER_HUB_RUNTIME_DIR` / `TRACKER_HUB_LOG`）> 設定ファイル > 既定値
+- ソケット: 既定 `$XDG_RUNTIME_DIR/tracker-hub/{consumer,backend}.sock`（`XDG_RUNTIME_DIR` が無ければ `/tmp/tracker-hub-<uid>/`）
+- 状態: `$XDG_STATE_HOME/tracker-hub/state.json`（無ければ `~/.local/state/...`）
+- 較正: `$XDG_CONFIG_HOME/tracker-hub/calibrations.json`（無ければ `~/.config/...`）
+- `[backends.<name>]`: `enabled`、`exec`、`args`、`restart`。`exec` に `/` を含み相対パスなら設定ファイルからの相対。
+  コアが起動・監視し、`TRACKER_HUB_BACKEND_SOCKET` / `TRACKER_HUB_BACKEND_NAME` を渡します。
+  異常終了時は 1 秒から 30 秒までの指数バックオフで再起動し、停止時は SIGTERM → 5 秒待って SIGKILL です。
+
+`state.json`・`calibrations.json`・`samples` は Rust 版と相互に読み書きできる形式です。
+
+## プロトコル互換性
+
+- フレーム（20 バイトヘッダ）、CBOR 制御メッセージ（フィールド名・既定値・未知フィールド無視・
+  `BackendControl` の未指定フィールド省略）、固定長バイナリ（Pose 36 / TrackerPose 76 /
+  BackendTrackerPose 80 / ReferenceFrame 124 バイト）を Rust 版と一致させています
+- `tests/TrackerHub.Interop.Tests/golden/` に Rust 版デーモンが実際に送出したフレームと
+  `state.json` / `calibrations.json` を保存し、C# のデコード結果と再エンコードしたバイト列の一致をテストしています
+- `tests/interop-rust.sh` を使うと、手元の Rust 版バイナリと C# 版を実際にソケット越しに繋いで相互接続を確認できます
 
 ```sh
-cargo run -p tracker-hub-gui
+tests/interop-rust.sh                 # 既定: ../tracker-hub の target/release を使用
+tests/interop-rust.sh /path/to/tracker-hub
 ```
 
-It shows the tracker list, live pose and reference data, calibration progress,
-and the same actions as the TUI. The sample count is a numeric field; the
-default is 1500. The value is shared by the GUI, TUI, and CLI and saved in
-`~/.config/tracker-hub/samples`. Check **Continuous** to make the
-HMD/left/right calibration buttons start continuous mode instead of one-shot.
-The GUI needs a graphical session (Wayland or X11) and connects to the same
-consumer socket. Pass `--socket` or `--runtime-dir` if the Hub uses a
-non-default path.
+## 較正
 
-Run the test suite with:
+詳細は [`docs/calibration.md`](docs/calibration.md) を参照してください。実装は Rust 版の移植です。
+
+- モード: `one_shot`（サンプル収集 → 回転・並進・マウント回転を推定）、`continuous`（付けたまま補正をブレンド）、
+  `translation_only`（既存の回転を保ってオフセットのみ更新）
+- リファレンス: `hmd`、`left_controller`/`left`、`right_controller`/`right`
+- リファレンスの姿勢が不安定で回転推定が失敗した場合、位置の偏差が小さければ前回の回転を残してオフセットのみ更新するフォールバックあり
+- 参照フレームの大きな不連続を検出すると、較正済みグループを `degraded` にします
+- ソルバは MathNet.Numerics の 3×3 SVD（回転は Kabsch 法、並進は正規方程式の擬似逆行列）を使用
+
+## VUT バックエンド（C#）
+
+`tools/TrackerHub.Vut` が `tracker-hub-vut` を C# で実装しています。HTC SDK は C++ の仮想インターフェース
+（`vive::ITrackerSubscriber`）を公開しているため、`native/vut_shim.cpp` に薄い C ABI シムを置き、
+C# から P/Invoke で呼び出します。シムはポリシーを持たず、コールバックを転送するだけです。
 
 ```sh
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+# SDK を指定してシムと SDK ライブラリを native/prebuilt/linux-<arch>/ にビルド
+tools/TrackerHub.Vut/native/build.sh                      # 既定: ../../../../vive-ultimate-tracker-sdk
+tools/TrackerHub.Vut/native/build.sh /path/to/sdk
+
+# 単体実行
+dotnet run --project tools/TrackerHub.Vut -- --hub-socket /run/user/1000/tracker-hub/backend.sock
 ```
 
-## Calibration
+- 座標変換: SDK の Isaac Sim 軸（+X 前 / +Y 左 / +Z 上）→ OpenXR（+X 右 / +Y 上 / −Z 前）、
+  基底クォータニオンは `(-0.5, 0.5, 0.5, 0.5)`
+- 状態: `Syncing` / `BuildMap` / `Ready` を接続中として扱い、`Ready` 以外や `TrackerFlag_RotationOnly` のときは向きのみ有効
+- 制御: `power=off` → `PowerOff <id>`、`pair` → `Pairing <id>`、`identify` → `Echo <id>`（電源 ON は SDK 非対応）
+- タイムスタンプ: SDK の `GetTimestamp()` とのオフセットを 10 秒ごとに更新して `CLOCK_MONOTONIC` ナノ秒へ変換
+- 再接続: Hub が切れても SDK サーバーは維持し、再接続時にトラッカー情報を再送
+- **VIVE Hub と同時に使えません**（ドングルの所有者が競合します）。VIVE Hub を閉じてから起動してください
+- `libultimate-tracker.so` は HTC SDK のライセンス対象です。リポジトリには含めず（`.gitignore` 済み）、
+  ローカルのビルド用にのみコピーされます。再配布しないでください
 
-With a real tracker backend and WiVRn sending reference poses, calibrate a
-group by holding the selected tracker against the HMD:
+> この環境には VUT ドングルが無いため、SDK ライブラリの読み込み・バージョン取得・Hub への接続・
+> 起動失敗時のエラー処理までを確認しています。実機でのトラッカー認識は未検証です。
 
-```sh
-tracker-hubctl calibrate vut:default vut:default/<serial> \
-  --reference hmd --mode one_shot
-tracker-hubctl status
-```
+## テスト
 
-The reference device can be `hmd`, `left_controller`/`left`, or
-`right_controller`/`right`:
+- `TrackerHub.Protocol.Tests` … フレーム、Pose バイナリ、全 CBOR メッセージのラウンドトリップ、既定値・未知フィールド
+- `TrackerHub.Core.Tests` … 変換、ソルバ（既知変換の復元・マウント回転の吸収・縮退の拒否など）、
+  較正マネージャ（片側較正・連続較正・キャンセル永続化・不連続検出）、レジストリ、設定、状態保存、
+  Hub の e2e（バックエンド→コンシューマ、較正の通し、有効/無効・ロール・電源、不正ハンドシェイク、
+  切断時の状態更新、FakeBackend + HubClient、スーパーバイザの停止）
+- `TrackerHub.Interop.Tests` … Rust 版ゴールデンフレームとのバイト一致・デコード、Rust 版 JSON の読み込み
+- `TrackerHub.Gui.Tests` … Avalonia ヘッドレス上で実際に `MainWindow` を開き、FakeBackend → Hub → GUI の
+  表示更新・較正開始/キャンセル・ロール変更・有効/無効・サンプル数保存を確認
 
-```sh
-tracker-hubctl calibrate vut:default vut:default/<serial> \
-  --reference left_controller --mode one_shot
-```
+## 既知の制約
 
-If a controller reference always fails with a large orientation deviation, the
-controller's orientation may be unreliable while it is held against the
-tracker. Keep the rotation from the working HMD calibration and update only the
-offset from the controller positions:
+- Linux 専用です（Windows / macOS 非対応）
+- TUI ダッシュボードはありません
+- VUT バックエンドの実機検証は未実施です（SDK の起動にはドングルが必要）
+- GUI の表示言語は英語のみです
 
-```sh
-tracker-hubctl calibrate vut:default vut:default/<serial> \
-  --reference left_controller --mode translation_only
-```
+## ライセンス
 
-`translation_only` requires an existing calibration and cannot estimate a
-rotation by itself.
-
-For a tracker firmly attached to the HMD, use `--mode continuous` after a
-one-shot calibration. The calibration is saved to
-`$XDG_CONFIG_HOME/tracker-hub/calibrations.json` and re-applied when the Hub
-starts. Stop continuous mode with:
-
-```sh
-tracker-hubctl cancel vut:default
-```
-
-The fake backend does not emulate a matching HMD reference stream, so use the
-`calibration_e2e` test for a hardware-free end-to-end check.
-
-## Repository layout
-
-```text
-tracker-hub/
-├── Cargo.toml                 # workspace
-├── crates/
-│   ├── tracker-hub-core/      # implemented: daemon, registry, sockets, state
-│   ├── tracker-hub-protocol/  # implemented: framing, CBOR messages, poses
-│   ├── tracker-hub-client/    # planned: reusable consumer/backend helpers
-│   └── tracker-hubctl/        # implemented: CLI
-├── backends/
-│   └── vut/                   # separate project; links the HTC SDK
-├── docs/
-│   ├── architecture.md
-│   ├── protocol.md
-│   ├── calibration.md
-│   ├── wivrn-integration.md
-│   ├── vut-backend.md
-│   ├── xrizer-integration.md
-│   ├── roadmap.md
-│   └── decisions.md
-├── tools/
-│   ├── fake-backend/
-│   └── replay/
-└── packaging/
-    └── systemd/
-```
-
-The VUT backend may live in its own repository. It is listed here for clarity
-only.
-
-## Design documents
-
-- [`overview.ja.md`](overview.ja.md) — Japanese overview and study guide.
-- [`docs/architecture.md`](docs/architecture.md) — components, data model,
-  lifecycle, failure handling.
-- [`docs/protocol.md`](docs/protocol.md) — wire protocol for consumers and
-  backends.
-- [`docs/calibration.md`](docs/calibration.md) — calibration groups, math,
-  persistence, and UX.
-- [`docs/wivrn-integration.md`](docs/wivrn-integration.md) — the thin WiVRn
-  adapter and the removal of fork-only VUT code.
-- [`docs/vut-backend.md`](docs/vut-backend.md) — the VUT backend, SDK
-  isolation, and power control.
-- [`docs/xrizer-integration.md`](docs/xrizer-integration.md) — local xrizer
-  changes for hotplug and roles.
-- [`docs/roadmap.md`](docs/roadmap.md) — phased implementation plan.
-- [`docs/hardware-validation.md`](docs/hardware-validation.md) — full-stack
-  hardware test checklist.
-- [`docs/decisions.md`](docs/decisions.md) — accepted architecture decisions.
-
-## Design principles
-
-1. **One clock, one coordinate convention.** Every pose inside Tracker Hub is
-   OpenXR-convention (right-handed, +X right, +Y up, −Z forward, metres) and
-   timestamped with `CLOCK_MONOTONIC` nanoseconds. Backends convert at their
-   edge.
-2. **Backends do not calibrate.** A backend reports poses in its own native
-   space and lets the core apply the group transform.
-3. **The core owns state.** Enable/disable, roles, calibration, and
-   persistence belong to the core, not to a backend or to WiVRn.
-4. **Fixed slots at the OpenXR boundary.** Monado cannot add devices during a
-   session. WiVRn exposes a fixed pool of generic tracker devices and the core
-   fills those slots as trackers appear and disappear.
-5. **Vendor isolation.** The HTC SDK is linked only into the VUT backend. The
-   core and WiVRn do not depend on it.
-6. **Separate projects, one protocol.** Backends are separate processes and
-   may be written in any language. The protocol is the contract.
-
-## Related projects
-
-- [WiVRn](https://github.com/WiVRn/WiVRn) — the VR streaming server.
-- [xrizer](https://github.com/Supreeeme/xrizer) — OpenXR to OpenVR bridge.
-- [MoToC](https://github.com/galister/motoc) — Monado tracking origin
-  calibrator. Its sampled and continuous calibration methods are the reference
-  for this project.
-- [OpenVR-SpaceCalibrator](https://github.com/pushrax/OpenVR-SpaceCalibrator) —
-  the original calibration math.
-- [libsurvive](https://github.com/cntools/libsurvive) — a future Lighthouse
-  backend.
-- [SlimeVR](https://github.com/SlimeVR/SlimeVR-Server) — a future backend.
-
-## License
-
-Tracker Hub is licensed under **GPL-3.0-or-later**. See [`COPYING`](COPYING).
-
-The HTC SDK is **not** part of this repository and must not be redistributed
-with the core. The VUT backend is a separate project with its own licensing
-obligations.
+GPL-3.0-or-later（[`COPYING`](COPYING)）。HTC SDK は別ライセンスであり、このリポジトリには含まれません。

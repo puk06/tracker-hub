@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Uninstall the user-level Tracker Hub installation.
+# Uninstall the user-level Tracker Hub (C# edition) installation.
 #
 # Usage:
 #   ./uninstall.sh [--purge] [--prefix DIR]
@@ -44,6 +44,7 @@ while (($#)); do
 done
 
 BIN_DIR="$PREFIX/bin"
+LIB_DIR="$PREFIX/lib/tracker-hub"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
@@ -59,9 +60,19 @@ if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/d
 	systemctl --user daemon-reload 2>/dev/null || true
 fi
 
+# Make sure no supervised backend survives if the service was not running.
+if pgrep -f "$LIB_DIR/.*/tracker-hub-vut" >/dev/null 2>&1; then
+	pkill -TERM -f "$LIB_DIR/.*/tracker-hub-vut" 2>/dev/null || true
+fi
+
 rm -f "$UNIT"
 rm -f "$DESKTOP"
-rm -f "$BIN_DIR/tracker-hub" "$BIN_DIR/tracker-hubctl" "$BIN_DIR/tracker-hub-gui"
+rm -f "$BIN_DIR/tracker-hub" \
+	"$BIN_DIR/tracker-hubctl" \
+	"$BIN_DIR/tracker-hub-gui" \
+	"$BIN_DIR/fake-backend" \
+	"$BIN_DIR/tracker-hub-vut"
+rm -rf "$LIB_DIR"
 
 if command -v update-desktop-database >/dev/null 2>&1; then
 	update-desktop-database "$DATA_HOME/applications" 2>/dev/null || true
@@ -78,6 +89,7 @@ cat <<EOF
 
 Uninstalled Tracker Hub.
   binaries removed from: $BIN_DIR
+  libraries removed:     $LIB_DIR
   service removed:       $UNIT
   desktop entry removed: $DESKTOP
 EOF

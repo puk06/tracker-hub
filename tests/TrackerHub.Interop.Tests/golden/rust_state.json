@@ -1,0 +1,8 @@
+{
+  "trackers": {
+    "test:default/TEST1": {
+      "enabled": false,
+      "role": "left_foot"
+    }
+  }
+}

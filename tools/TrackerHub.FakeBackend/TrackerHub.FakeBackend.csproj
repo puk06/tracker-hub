@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TrackerHub.FakeBackend</RootNamespace>
+    <AssemblyName>fake-backend</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TrackerHub.Protocol\TrackerHub.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\TrackerHub.Client\TrackerHub.Client.csproj" />
+  </ItemGroup>
+</Project>

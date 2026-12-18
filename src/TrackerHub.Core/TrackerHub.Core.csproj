@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TrackerHub.Core</RootNamespace>
+    <AssemblyName>TrackerHub.Core</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackerHub.Protocol\TrackerHub.Protocol.csproj" />
+    <ProjectReference Include="..\TrackerHub.Client\TrackerHub.Client.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TrackerHub.Core.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MathNet.Numerics" />
+    <PackageReference Include="Tomlyn" />
+  </ItemGroup>
+</Project>

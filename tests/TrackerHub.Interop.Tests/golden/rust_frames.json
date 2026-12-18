@@ -1,0 +1,549 @@
+[
+  {
+    "label": "consumer hello",
+    "socket": "consumer->hub",
+    "type": 1,
+    "type_name": "hello",
+    "seq": 0,
+    "payload_hex": "a86870726f746f636f6ca2636d696e01636d61780166636c69656e746e676f6c64656e2d636170747572656e636c69656e745f76657273696f6e65302e302e3065736c6f7473086f7265666572656e63655f73706163656a686d645f6f726967696e65636c6f636b696d6f6e6f746f6e696365706f736573f568666561747572657381707265666572656e63655f6672616d6573",
+    "decoded": {
+      "protocol": {
+        "min": 1,
+        "max": 1
+      },
+      "client": "golden-capture",
+      "client_version": "0.0.0",
+      "slots": 8,
+      "reference_space": "hmd_origin",
+      "clock": "monotonic",
+      "poses": true,
+      "features": [
+        "reference_frames"
+      ]
+    }
+  },
+  {
+    "label": "welcome",
+    "socket": "hub->consumer",
+    "type": 2,
+    "type_name": "welcome",
+    "seq": 0,
+    "payload_hex": "a76870726f746f636f6c01667365727665726b747261636b65722d6875626e7365727665725f76657273696f6e65302e312e306a73657373696f6e5f696475313866323734336633633334323931362d3263376465736c6f7473086d747261636b65725f636f756e74006866656174757265738267626174746572797263616c6962726174696f6e5f737461747573",
+    "decoded": {
+      "protocol": 1,
+      "server": "tracker-hub",
+      "server_version": "0.1.0",
+      "session_id": "18f2743f3c342916-2c7d",
+      "slots": 8,
+      "tracker_count": 0,
+      "features": [
+        "battery",
+        "calibration_status"
+      ]
+    }
+  },
+  {
+    "label": "tracker_list initial",
+    "socket": "hub->consumer",
+    "type": 16,
+    "type_name": "tracker_list",
+    "seq": 1,
+    "payload_hex": "a168747261636b65727380",
+    "decoded": {
+      "trackers": []
+    }
+  },
+  {
+    "label": "backend hello",
+    "socket": "backend->hub",
+    "type": 257,
+    "type_name": "backend_hello",
+    "seq": 0,
+    "payload_hex": "a46870726f746f636f6ca2636d696e01636d617801676261636b656e646e676f6c64656e2d6261636b656e646f6261636b656e645f76657273696f6e65302e302e3067736f757263657381a56269646c746573743a64656661756c74646b696e6464746573746c646973706c61795f6e616d656b5465737420536f757263657173706163655f66696e6765727072696e74f66c6361706162696c697469657384676261747465727965706f7765726470616972686964656e74696679",
+    "decoded": {
+      "protocol": {
+        "min": 1,
+        "max": 1
+      },
+      "backend": "golden-backend",
+      "backend_version": "0.0.0",
+      "sources": [
+        {
+          "id": "test:default",
+          "kind": "test",
+          "display_name": "Test Source",
+          "space_fingerprint": null,
+          "capabilities": [
+            "battery",
+            "power",
+            "pair",
+            "identify"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "label": "backend welcome",
+    "socket": "hub->backend",
+    "type": 258,
+    "type_name": "backend_welcome",
+    "seq": 0,
+    "payload_hex": "a26870726f746f636f6c016a73657373696f6e5f696475313866323734336633633334323931362d32633764",
+    "decoded": {
+      "protocol": 1,
+      "session_id": "18f2743f3c342916-2c7d"
+    }
+  },
+  {
+    "label": "tracker_added",
+    "socket": "backend->hub",
+    "type": 273,
+    "type_name": "tracker_added",
+    "seq": 1,
+    "payload_hex": "a766736f757263656c746573743a64656661756c74726261636b656e645f747261636b65725f6964076673657269616c655445535431646e616d656c5465737420547261636b6572656d6f64656c6a54657374204d6f64656c6762617474657279184d6c6361706162696c6974696573826762617474657279686964656e74696679",
+    "decoded": {
+      "source": "test:default",
+      "backend_tracker_id": 7,
+      "serial": "TEST1",
+      "name": "Test Tracker",
+      "model": "Test Model",
+      "battery": 77,
+      "capabilities": [
+        "battery",
+        "identify"
+      ]
+    }
+  },
+  {
+    "label": "tracker_list after add",
+    "socket": "hub->consumer",
+    "type": 16,
+    "type_name": "tracker_list",
+    "seq": 2,
+    "payload_hex": "a168747261636b65727381ac65696e6465780062696472746573743a64656661756c742f544553543166736f757263656c746573743a64656661756c74646e616d656c5465737420547261636b65726673657269616c655445535431656d6f64656c6a54657374204d6f64656c64726f6c65646e6f6e6569636f6e6e6563746564f567656e61626c6564f56762617474657279184d6c6361706162696c6974696573826762617474657279686964656e746966796567726f75706c746573743a64656661756c74",
+    "decoded": {
+      "trackers": [
+        {
+          "index": 0,
+          "id": "test:default/TEST1",
+          "source": "test:default",
+          "name": "Test Tracker",
+          "serial": "TEST1",
+          "model": "Test Model",
+          "role": "none",
+          "connected": true,
+          "enabled": true,
+          "battery": 77,
+          "capabilities": [
+            "battery",
+            "identify"
+          ],
+          "group": "test:default"
+        }
+      ]
+    }
+  },
+  {
+    "label": "backend pose",
+    "socket": "backend->hub",
+    "type": 274,
+    "type_name": "backend_tracker_pose",
+    "seq": 2,
+    "payload_hex": "070000000000000015cd5b07000000000000803f00000040000040400000000000000000000000000000803f3f00000000000000cdcccc3dcdcc4c3e9a99993ecdcccc3e0000003f9a99193f4d010100"
+  },
+  {
+    "label": "tracker_pose",
+    "socket": "hub->consumer",
+    "type": 17,
+    "type_name": "tracker_pose",
+    "seq": 3,
+    "payload_hex": "0000000015cd5b07000000000000803f00000040000040400000000000000000000000000000803f3f00000000000000cdcccc3dcdcc4c3e9a99993ecdcccc3e0000003f9a99193f4d010100"
+  },
+  {
+    "label": "reference_frame",
+    "socket": "consumer->hub",
+    "type": 64,
+    "type_name": "reference_frame",
+    "seq": 1,
+    "payload_hex": "00ca9a3b000000000000000007000000000000000000803f000080bf0000000000000000000000000000803f3f000000000000000000003f0000803f000080bf0000000000000000000000000000803f3f00000000000000000000bf0000803f000080bf0000000000000000000000000000803f3f00000000000000"
+  },
+  {
+    "label": "reference_frame echoed",
+    "socket": "hub->consumer",
+    "type": 64,
+    "type_name": "reference_frame",
+    "seq": 4,
+    "payload_hex": "00ca9a3b000000000000000007000000000000000000803f000080bf0000000000000000000000000000803f3f000000000000000000003f0000803f000080bf0000000000000000000000000000803f3f00000000000000000000bf0000803f000080bf0000000000000000000000000000803f3f00000000000000"
+  },
+  {
+    "label": "set_enabled",
+    "socket": "consumer->hub",
+    "type": 32,
+    "type_name": "set_enabled",
+    "seq": 2,
+    "payload_hex": "a262696472746573743a64656661756c742f544553543167656e61626c6564f4",
+    "decoded": {
+      "id": "test:default/TEST1",
+      "enabled": false
+    }
+  },
+  {
+    "label": "tracker_state enabled",
+    "socket": "hub->consumer",
+    "type": 18,
+    "type_name": "tracker_state",
+    "seq": 5,
+    "payload_hex": "a765696e6465780062696472746573743a64656661756c742f544553543169636f6e6e6563746564f567656e61626c6564f46762617474657279184d65737461746569636f6e6e656374656464726f6c65646e6f6e65",
+    "decoded": {
+      "index": 0,
+      "id": "test:default/TEST1",
+      "connected": true,
+      "enabled": false,
+      "battery": 77,
+      "state": "connected",
+      "role": "none"
+    }
+  },
+  {
+    "label": "backend_control enabled",
+    "socket": "hub->backend",
+    "type": 288,
+    "type_name": "backend_control",
+    "seq": 1,
+    "payload_hex": "a366736f757263656c746573743a64656661756c74726261636b656e645f747261636b65725f69640767656e61626c6564f4",
+    "decoded": {
+      "source": "test:default",
+      "backend_tracker_id": 7,
+      "enabled": false
+    }
+  },
+  {
+    "label": "set_role",
+    "socket": "consumer->hub",
+    "type": 34,
+    "type_name": "set_role",
+    "seq": 3,
+    "payload_hex": "a262696472746573743a64656661756c742f544553543164726f6c65696c6566745f666f6f74",
+    "decoded": {
+      "id": "test:default/TEST1",
+      "role": "left_foot"
+    }
+  },
+  {
+    "label": "tracker_state role",
+    "socket": "hub->consumer",
+    "type": 18,
+    "type_name": "tracker_state",
+    "seq": 6,
+    "payload_hex": "a765696e6465780062696472746573743a64656661756c742f544553543169636f6e6e6563746564f567656e61626c6564f46762617474657279184d65737461746569636f6e6e656374656464726f6c65696c6566745f666f6f74",
+    "decoded": {
+      "index": 0,
+      "id": "test:default/TEST1",
+      "connected": true,
+      "enabled": false,
+      "battery": 77,
+      "state": "connected",
+      "role": "left_foot"
+    }
+  },
+  {
+    "label": "set_power",
+    "socket": "consumer->hub",
+    "type": 33,
+    "type_name": "set_power",
+    "seq": 4,
+    "payload_hex": "a262696472746573743a64656661756c742f544553543165706f776572636f6666",
+    "decoded": {
+      "id": "test:default/TEST1",
+      "power": "off"
+    }
+  },
+  {
+    "label": "backend_control power",
+    "socket": "hub->backend",
+    "type": 288,
+    "type_name": "backend_control",
+    "seq": 2,
+    "payload_hex": "a366736f757263656c746573743a64656661756c74726261636b656e645f747261636b65725f69640765706f776572636f6666",
+    "decoded": {
+      "source": "test:default",
+      "backend_tracker_id": 7,
+      "power": "off"
+    }
+  },
+  {
+    "label": "set_role unknown",
+    "socket": "consumer->hub",
+    "type": 34,
+    "type_name": "set_role",
+    "seq": 5,
+    "payload_hex": "a2626964646e6f706564726f6c65657761697374",
+    "decoded": {
+      "id": "nope",
+      "role": "waist"
+    }
+  },
+  {
+    "label": "error unknown tracker",
+    "socket": "hub->consumer",
+    "type": 3,
+    "type_name": "error",
+    "seq": 7,
+    "payload_hex": "a364636f64656f756e6b6e6f776e5f747261636b6572676d65737361676574756e6b6e6f776e20747261636b6572206e6f706565666174616cf4",
+    "decoded": {
+      "code": "unknown_tracker",
+      "message": "unknown tracker nope",
+      "fatal": false
+    }
+  },
+  {
+    "label": "calibrate",
+    "socket": "consumer->hub",
+    "type": 48,
+    "type_name": "calibrate",
+    "seq": 6,
+    "payload_hex": "a66567726f75706c746573743a64656661756c7467747261636b657272746573743a64656661756c742f5445535431697265666572656e636563686d64646d6f6465686f6e655f73686f746773616d706c65731832657265736574f4",
+    "decoded": {
+      "group": "test:default",
+      "tracker": "test:default/TEST1",
+      "reference": "hmd",
+      "mode": "one_shot",
+      "samples": 50,
+      "reset": false
+    }
+  },
+  {
+    "label": "calibration_status start",
+    "socket": "hub->consumer",
+    "type": 50,
+    "type_name": "calibration_status",
+    "seq": 8,
+    "payload_hex": "a86567726f75706c746573743a64656661756c746573746174656b63616c6962726174696e676870726f6772657373f900006773616d706c65730068726571756972656418326b646576696174696f6e5f6df900006d646576696174696f6e5f646567f90000676d657373616765784f486f6c64207468652063616c6962726174696f6e20747261636b657220616e6420746865207265666572656e63652064657669636520746f67657468657220616e64206d6f766520736c6f776c792e",
+    "decoded": {
+      "group": "test:default",
+      "state": "calibrating",
+      "progress": 0.0,
+      "samples": 0,
+      "required": 50,
+      "deviation_m": 0.0,
+      "deviation_deg": 0.0,
+      "message": "Hold the calibration tracker and the reference device together and move slowly."
+    }
+  },
+  {
+    "label": "cancel",
+    "socket": "consumer->hub",
+    "type": 49,
+    "type_name": "cancel_calibration",
+    "seq": 7,
+    "payload_hex": "a16567726f75706c746573743a64656661756c74",
+    "decoded": {
+      "group": "test:default"
+    }
+  },
+  {
+    "label": "calibration_status cancel",
+    "socket": "hub->consumer",
+    "type": 50,
+    "type_name": "calibration_status",
+    "seq": 9,
+    "payload_hex": "a86567726f75706c746573743a64656661756c746573746174656c756e63616c696272617465646870726f6772657373f900006773616d706c65730068726571756972656418326b646576696174696f6e5f6df900006d646576696174696f6e5f646567f90000676d6573736167657563616c6962726174696f6e2063616e63656c6c6564",
+    "decoded": {
+      "group": "test:default",
+      "state": "uncalibrated",
+      "progress": 0.0,
+      "samples": 0,
+      "required": 50,
+      "deviation_m": 0.0,
+      "deviation_deg": 0.0,
+      "message": "calibration cancelled"
+    }
+  },
+  {
+    "label": "ping",
+    "socket": "consumer->hub",
+    "type": 80,
+    "type_name": "ping",
+    "seq": 8,
+    "payload_hex": ""
+  },
+  {
+    "label": "pong",
+    "socket": "hub->consumer",
+    "type": 81,
+    "type_name": "pong",
+    "seq": 10,
+    "payload_hex": ""
+  },
+  {
+    "label": "backend tracker_state",
+    "socket": "backend->hub",
+    "type": 275,
+    "type_name": "backend_tracker_state",
+    "seq": 3,
+    "payload_hex": "a566736f757263656c746573743a64656661756c74726261636b656e645f747261636b65725f69640769636f6e6e6563746564f4676261747465727918376573746174656c646973636f6e6e6563746564",
+    "decoded": {
+      "source": "test:default",
+      "backend_tracker_id": 7,
+      "connected": false,
+      "battery": 55,
+      "state": "disconnected"
+    }
+  },
+  {
+    "label": "tracker_state from backend",
+    "socket": "hub->consumer",
+    "type": 18,
+    "type_name": "tracker_state",
+    "seq": 11,
+    "payload_hex": "a765696e6465780062696472746573743a64656661756c742f544553543169636f6e6e6563746564f467656e61626c6564f4676261747465727918376573746174656c646973636f6e6e656374656464726f6c65696c6566745f666f6f74",
+    "decoded": {
+      "index": 0,
+      "id": "test:default/TEST1",
+      "connected": false,
+      "enabled": false,
+      "battery": 55,
+      "state": "disconnected",
+      "role": "left_foot"
+    }
+  },
+  {
+    "label": "source_info",
+    "socket": "backend->hub",
+    "type": 272,
+    "type_name": "source_info",
+    "seq": 4,
+    "payload_hex": "a56269646c746573743a64656661756c74646b696e6464746573746c646973706c61795f6e616d656b5465737420536f757263657173706163655f66696e6765727072696e746566703132336c6361706162696c6974696573816762617474657279",
+    "decoded": {
+      "id": "test:default",
+      "kind": "test",
+      "display_name": "Test Source",
+      "space_fingerprint": "fp123",
+      "capabilities": [
+        "battery"
+      ]
+    }
+  },
+  {
+    "label": "tracker_list after source_info",
+    "socket": "hub->consumer",
+    "type": 16,
+    "type_name": "tracker_list",
+    "seq": 12,
+    "payload_hex": "a168747261636b65727381ac65696e6465780062696472746573743a64656661756c742f544553543166736f757263656c746573743a64656661756c74646e616d656c5465737420547261636b65726673657269616c655445535431656d6f64656c6a54657374204d6f64656c64726f6c65696c6566745f666f6f7469636f6e6e6563746564f467656e61626c6564f4676261747465727918376c6361706162696c6974696573826762617474657279686964656e746966796567726f75706c746573743a64656661756c74",
+    "decoded": {
+      "trackers": [
+        {
+          "index": 0,
+          "id": "test:default/TEST1",
+          "source": "test:default",
+          "name": "Test Tracker",
+          "serial": "TEST1",
+          "model": "Test Model",
+          "role": "left_foot",
+          "connected": false,
+          "enabled": false,
+          "battery": 55,
+          "capabilities": [
+            "battery",
+            "identify"
+          ],
+          "group": "test:default"
+        }
+      ]
+    }
+  },
+  {
+    "label": "backend tracker_removed",
+    "socket": "backend->hub",
+    "type": 276,
+    "type_name": "backend_tracker_removed",
+    "seq": 5,
+    "payload_hex": "a266736f757263656c746573743a64656661756c74726261636b656e645f747261636b65725f696407",
+    "decoded": {
+      "source": "test:default",
+      "backend_tracker_id": 7
+    }
+  },
+  {
+    "label": "tracker_state removed",
+    "socket": "hub->consumer",
+    "type": 18,
+    "type_name": "tracker_state",
+    "seq": 13,
+    "payload_hex": "a765696e6465780062696472746573743a64656661756c742f544553543169636f6e6e6563746564f467656e61626c6564f4676261747465727918376573746174656c646973636f6e6e656374656464726f6c65696c6566745f666f6f74",
+    "decoded": {
+      "index": 0,
+      "id": "test:default/TEST1",
+      "connected": false,
+      "enabled": false,
+      "battery": 55,
+      "state": "disconnected",
+      "role": "left_foot"
+    }
+  },
+  {
+    "label": "tracker_list removed",
+    "socket": "hub->consumer",
+    "type": 16,
+    "type_name": "tracker_list",
+    "seq": 14,
+    "payload_hex": "a168747261636b65727381ac65696e6465780062696472746573743a64656661756c742f544553543166736f757263656c746573743a64656661756c74646e616d656c5465737420547261636b65726673657269616c655445535431656d6f64656c6a54657374204d6f64656c64726f6c65696c6566745f666f6f7469636f6e6e6563746564f467656e61626c6564f4676261747465727918376c6361706162696c6974696573826762617474657279686964656e746966796567726f75706c746573743a64656661756c74",
+    "decoded": {
+      "trackers": [
+        {
+          "index": 0,
+          "id": "test:default/TEST1",
+          "source": "test:default",
+          "name": "Test Tracker",
+          "serial": "TEST1",
+          "model": "Test Model",
+          "role": "left_foot",
+          "connected": false,
+          "enabled": false,
+          "battery": 55,
+          "capabilities": [
+            "battery",
+            "identify"
+          ],
+          "group": "test:default"
+        }
+      ]
+    }
+  },
+  {
+    "label": "backend hello unsupported",
+    "socket": "hub->backend",
+    "type": 259,
+    "type_name": "backend_error",
+    "seq": 0,
+    "payload_hex": "a364636f646573756e737570706f727465645f76657273696f6e676d65737361676578236261636b656e6420646f6573206e6f7420737570706f72742070726f746f636f6c203165666174616cf5",
+    "decoded": {
+      "code": "unsupported_version",
+      "message": "backend does not support protocol 1",
+      "fatal": true
+    }
+  },
+  {
+    "label": "consumer hello unsupported",
+    "socket": "hub->consumer",
+    "type": 3,
+    "type_name": "error",
+    "seq": 0,
+    "payload_hex": "a364636f646573756e737570706f727465645f76657273696f6e676d6573736167657822636c69656e7420646f6573206e6f7420737570706f72742070726f746f636f6c203165666174616cf5",
+    "decoded": {
+      "code": "unsupported_version",
+      "message": "client does not support protocol 1",
+      "fatal": true
+    }
+  },
+  {
+    "label": "bye",
+    "socket": "consumer->hub",
+    "type": 4,
+    "type_name": "bye",
+    "seq": 9,
+    "payload_hex": ""
+  }
+]

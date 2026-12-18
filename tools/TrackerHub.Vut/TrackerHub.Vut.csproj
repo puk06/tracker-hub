@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TrackerHub.Vut</RootNamespace>
+    <AssemblyName>tracker-hub-vut</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <VutArch Condition="'$(VutArch)' == ''">x64</VutArch>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TrackerHub.Protocol\TrackerHub.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\TrackerHub.Client\TrackerHub.Client.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- libvutshim.so and the SDK library, staged by native/build.sh. -->
+    <None Include="native\prebuilt\linux-$(VutArch)\*.so" Condition="Exists('native\prebuilt\linux-$(VutArch)')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TrackerHub.Interop.Tests" />
+  </ItemGroup>
+</Project>

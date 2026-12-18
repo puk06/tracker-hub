@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TrackerHub.Cli</RootNamespace>
+    <AssemblyName>tracker-hubctl</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackerHub.Protocol\TrackerHub.Protocol.csproj" />
+    <ProjectReference Include="..\TrackerHub.Client\TrackerHub.Client.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,15 +1,11 @@
-# Rust
-/target/
-**/*.rs.bk
-
-# Editors
-.idea/
-.vscode/
+bin/
+obj/
+artifacts/
+*.user
 *.swp
 *~
-
-# OS
+.vs/
+.idea/
 .DS_Store
-
-# Local runtime files
 *.log
+tools/TrackerHub.Vut/native/prebuilt/

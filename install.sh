@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Install Tracker Hub for the current user.
+# Install Tracker Hub (C# edition) for the current user.
 #
 # Usage:
-#   ./install.sh [--no-build] [--no-service] [--prefix DIR]
+#   ./install.sh [--no-build] [--no-service] [--self-contained] [--prefix DIR]
 #
 # Environment:
 #   TRACKER_HUB_VUT_BACKEND=/path/to/tracker-hub-vut
@@ -16,14 +16,16 @@ REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX="${PREFIX:-$HOME/.local}"
 BUILD=1
 SERVICE=1
+SELF_CONTAINED=0
 
 usage() {
 	cat <<EOF
 Usage: $0 [options]
 
 Options:
-  --no-build        Use the existing target/release binaries.
+  --no-build        Use the existing artifacts/publish output.
   --no-service      Install files but do not enable or start the user service.
+  --self-contained  Publish self-contained binaries (no .NET runtime needed).
   --prefix DIR      Installation root (default: \$HOME/.local).
   -h, --help        Show this help.
 
@@ -37,6 +39,7 @@ while (($#)); do
 	case "$1" in
 		--no-build) BUILD=0 ;;
 		--no-service) SERVICE=0 ;;
+		--self-contained) SELF_CONTAINED=1 ;;
 		--prefix)
 			shift
 			[[ $# -gt 0 ]] || { echo "--prefix needs a directory" >&2; exit 1; }
@@ -55,32 +58,91 @@ while (($#)); do
 	shift
 done
 
+case "$(uname -m)" in
+	x86_64|amd64) ARCH=x64 ;;
+	aarch64|arm64) ARCH=arm64 ;;
+	*) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+esac
+
+mkdir -p "$PREFIX"
+PREFIX="$(cd -- "$PREFIX" && pwd)"
 BIN_DIR="$PREFIX/bin"
+LIB_DIR="$PREFIX/lib/tracker-hub"
+PUBLISH_DIR="$REPO_ROOT/artifacts/publish"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
-STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 UNIT_DIR="$CONFIG_HOME/systemd/user"
 UNIT="$UNIT_DIR/tracker-hub.service"
 CONFIG_DIR="$CONFIG_HOME/tracker-hub"
 CONFIG="$CONFIG_DIR/config.toml"
 DESKTOP="$DATA_HOME/applications/tracker-hub-gui.desktop"
 
-if ((BUILD)); then
-	echo "Building release binaries..."
-	(cd "$REPO_ROOT" && cargo build --release --workspace)
+VUT_ARCH_LIB="$REPO_ROOT/tools/TrackerHub.Vut/native/prebuilt/linux-$ARCH/libvutshim.so"
+HAVE_VUT=0
+if [[ -f "$VUT_ARCH_LIB" ]]; then
+	HAVE_VUT=1
 fi
 
-for binary in tracker-hub tracker-hubctl tracker-hub-gui; do
-	if [[ ! -x "$REPO_ROOT/target/release/$binary" ]]; then
-		echo "missing $REPO_ROOT/target/release/$binary; build first or omit --no-build" >&2
+if ((BUILD)); then
+	command -v dotnet >/dev/null 2>&1 || { echo "dotnet SDK not found; install .NET 10 SDK" >&2; exit 1; }
+	echo "Publishing Tracker Hub (Release)..."
+	rm -rf "$PUBLISH_DIR"
+
+	publish() {
+		local name="$1" project="$2"
+		shift 2
+		local args=(publish "$REPO_ROOT/$project" -c Release -o "$PUBLISH_DIR/$name" --nologo -v q)
+		if ((SELF_CONTAINED)); then
+			args+=(-r "linux-$ARCH" --self-contained true)
+		else
+			args+=(--self-contained false)
+		fi
+		dotnet "${args[@]}" "$@"
+	}
+
+	publish daemon src/TrackerHub.Daemon/TrackerHub.Daemon.csproj
+	publish cli src/TrackerHub.Cli/TrackerHub.Cli.csproj
+	publish gui src/TrackerHub.Gui/TrackerHub.Gui.csproj
+	publish fake-backend tools/TrackerHub.FakeBackend/TrackerHub.FakeBackend.csproj
+	if ((HAVE_VUT)); then
+		publish vut tools/TrackerHub.Vut/TrackerHub.Vut.csproj "-p:VutArch=$ARCH"
+	else
+		echo "note: libvutshim.so is not built for linux-$ARCH; skipping tracker-hub-vut"
+		echo "      build it with tools/TrackerHub.Vut/native/build.sh to include it"
+	fi
+fi
+
+for component in daemon cli gui fake-backend; do
+	if [[ ! -d "$PUBLISH_DIR/$component" ]]; then
+		echo "missing $PUBLISH_DIR/$component; build first or omit --no-build" >&2
 		exit 1
 	fi
 done
+if [[ ! -d "$PUBLISH_DIR/vut" ]]; then
+	HAVE_VUT=0
+fi
 
-echo "Installing binaries to $BIN_DIR"
-install -Dm755 "$REPO_ROOT/target/release/tracker-hub" "$BIN_DIR/tracker-hub"
-install -Dm755 "$REPO_ROOT/target/release/tracker-hubctl" "$BIN_DIR/tracker-hubctl"
-install -Dm755 "$REPO_ROOT/target/release/tracker-hub-gui" "$BIN_DIR/tracker-hub-gui"
+echo "Installing Tracker Hub into $LIB_DIR"
+rm -rf "$LIB_DIR"
+mkdir -p "$LIB_DIR" "$BIN_DIR"
+
+install_component() {
+	local name="$1" exe="$2"
+	cp -a "$PUBLISH_DIR/$name/." "$LIB_DIR/$name/"
+	cat >"$BIN_DIR/$exe" <<EOF
+#!/bin/sh
+exec "$LIB_DIR/$name/$exe" "\$@"
+EOF
+	chmod 755 "$BIN_DIR/$exe"
+}
+
+install_component daemon tracker-hub
+install_component cli tracker-hubctl
+install_component gui tracker-hub-gui
+install_component fake-backend fake-backend
+if ((HAVE_VUT)); then
+	install_component vut tracker-hub-vut
+fi
 
 echo "Installing the systemd user unit"
 mkdir -p "$UNIT_DIR"
@@ -107,7 +169,7 @@ cat >"$DESKTOP" <<EOF
 Type=Application
 Name=Tracker Hub
 Comment=Tracker Hub dashboard
-Exec=sh -c 'exec "$BIN_DIR/tracker-hub-gui"'
+Exec="$BIN_DIR/tracker-hub-gui"
 Terminal=false
 Categories=Utility;
 Keywords=tracker;WiVRn;VR;
@@ -117,11 +179,8 @@ chmod 644 "$DESKTOP"
 if [[ ! -f "$CONFIG" ]]; then
 	mkdir -p "$CONFIG_DIR"
 	backend="${TRACKER_HUB_VUT_BACKEND:-}"
-	if [[ -z "$backend" ]]; then
-		sibling="$(cd -- "$REPO_ROOT/.." && pwd)/tracker-hub-vut/build/tracker-hub-vut"
-		if [[ -x "$sibling" ]]; then
-			backend="$sibling"
-		fi
+	if [[ -z "$backend" && -x "$BIN_DIR/tracker-hub-vut" ]]; then
+		backend="$BIN_DIR/tracker-hub-vut"
 	fi
 
 	if [[ -n "$backend" ]]; then
@@ -165,7 +224,8 @@ fi
 cat <<EOF
 
 Installed Tracker Hub.
-  binaries:  $BIN_DIR/{tracker-hub,tracker-hubctl,tracker-hub-gui}
+  binaries:  $BIN_DIR/{tracker-hub,tracker-hubctl,tracker-hub-gui,fake-backend$( ((HAVE_VUT)) && echo ',tracker-hub-vut' )}
+  libraries: $LIB_DIR
   config:    $CONFIG
   service:   $UNIT
   desktop:   $DESKTOP

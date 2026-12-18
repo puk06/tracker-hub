@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TrackerHub.Daemon</RootNamespace>
+    <AssemblyName>tracker-hub</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TrackerHub.Core\TrackerHub.Core.csproj" />
+  </ItemGroup>
+</Project>

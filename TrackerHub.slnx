@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TrackerHub.Protocol/TrackerHub.Protocol.csproj" />
+    <Project Path="src/TrackerHub.Client/TrackerHub.Client.csproj" />
+    <Project Path="src/TrackerHub.Core/TrackerHub.Core.csproj" />
+    <Project Path="src/TrackerHub.Daemon/TrackerHub.Daemon.csproj" />
+    <Project Path="src/TrackerHub.Cli/TrackerHub.Cli.csproj" />
+    <Project Path="src/TrackerHub.Gui/TrackerHub.Gui.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/TrackerHub.FakeBackend/TrackerHub.FakeBackend.csproj" />
+    <Project Path="tools/TrackerHub.Vut/TrackerHub.Vut.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TrackerHub.Protocol.Tests/TrackerHub.Protocol.Tests.csproj" />
+    <Project Path="tests/TrackerHub.Core.Tests/TrackerHub.Core.Tests.csproj" />
+    <Project Path="tests/TrackerHub.Interop.Tests/TrackerHub.Interop.Tests.csproj" />
+    <Project Path="tests/TrackerHub.Gui.Tests/TrackerHub.Gui.Tests.csproj" />
+  </Folder>
+</Solution>
